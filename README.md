@@ -18,8 +18,13 @@
 
 在`Miao-Yunzai`根目录执行
 
+### Gitee:
 ```
 git clone --depth=1 https://gitee.com/lylnspace/Lain-plugin ./plugins/Lain-plugin
+```
+### Gtihub:
+```
+git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
 ```
 
 ### 2.安装依赖
