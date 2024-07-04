@@ -92,7 +92,9 @@ class LagrangeCore {
       }
     })().catch(common.error)
     switch (data.notice_type) {
-      case 'group':
+      case "group_recall":
+        data.sub_type = 'recall'
+        data.notice_type = 'group'
         try {
           let gl = Bot[this.id].gl.get(data.group_id)
           data = { ...data, ...gl }
@@ -102,12 +104,11 @@ class LagrangeCore {
         } else {
           common.info(this.id, `群消息撤回：[${data.group_id}]${data.operator_id} 撤回 ${data.user_id}的消息 ${data.message_id} `)
         }
-        break
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       case 'group_increase': {
         data.notice_type = 'group'
         let subType = data.sub_type
         data.sub_type = 'increase'
-        data.user_id = data.target_id
         if (this.id === data.user_id) {
           common.info(this.id, `机器人加入群聊：[${data.group_id}}]`)
         } else {
@@ -124,11 +125,16 @@ class LagrangeCore {
         return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
       case 'group_decrease': {
+        switch (data.sub_type) {
+          case 'leave': {
+            data.operator_id = data.user_id
+            break
+          }
+        }
         data.notice_type = 'group'
         data.sub_type = 'decrease'
-        data.user_id = data.target_id
         if (this.id === data.user_id) {
-          common.info(this.id, data.operator_id
+          common.info(this.id, (data.operator_id === data.user_id)
             ? `机器人被[${data.operator_id}]踢出群聊：[${data.group_id}}]`
             : `机器人退出群聊：[${data.group_id}}]`)
           // 移除该群的信息
@@ -136,7 +142,7 @@ class LagrangeCore {
           Bot[this.id].gl.delete(data.group_id)
           Bot[this.id].gml.delete(data.group_id)
         } else {
-          common.info(this.id, data.operator_id
+          common.info(this.id, (data.operator_id === data.user_id)
             ? `成员[${data.user_id}]被[${data.operator_id}]踢出群聊：[${data.group_id}}]`
             : `成员[${data.user_id}]退出群聊[${data.group_id}}]`)
         }
@@ -146,7 +152,6 @@ class LagrangeCore {
         data.notice_type = 'group'
         data.set = data.sub_type === 'set'
         data.sub_type = 'admin'
-        data.user_id = data.target_id
         if (this.id === data.user_id) {
           let gml = await Bot[this.id].gml.get(data.group_id)
           gml[this.id] = { ...gml.get(this.id) }
@@ -160,13 +165,13 @@ class LagrangeCore {
           Bot[this.id].gml.set(data.group_id, { ...gml })
         } else {
           let gml = await Bot[this.id].gml.get(data.group_id)
-          gml[data.target_id] = { ...gml.get(data.target_id) }
+          gml[data.user_id] = { ...gml.get(data.user_id) }
           if (data.set) {
-            gml[data.target_id].role = 'admin'
-            common.info(this.id, `成员[${data.target_id}]在群[${data.group_id}]被设置为管理员`)
+            gml[data.user_id].role = 'admin'
+            common.info(this.id, `成员[${data.user_id}]在群[${data.group_id}]被设置为管理员`)
           } else {
-            gml[data.target_id].role = 'member'
-            common.info(this.id, `成员[${data.target_id}]在群[${data.group_id}]被取消管理员`)
+            gml[data.user_id].role = 'member'
+            common.info(this.id, `成员[${data.user_id}]在群[${data.group_id}]被取消管理员`)
           }
           Bot[this.id].gml.set(data.group_id, { ...gml })
         }
@@ -180,19 +185,32 @@ class LagrangeCore {
         } else {
           data.sub_type = 'ban'
         }
-        if (this.id === data.target_id) {
+        if (this.id === data.user_id) {
           common.info(this.id, data.duration === 0
-            ? `机器人[${this.id}]在群[${data.group_id}]被解除禁言`
-            : `机器人[${this.id}]在群[${data.group_id}]被禁言${data.duration}秒`)
+            ? `机器人[${this.id}]在群[${data.group_id}]被[${data.operator_id}]解除禁言`
+            : `机器人[${this.id}]在群[${data.group_id}]被[${data.operator_id}]禁言${data.duration}秒`)
         } else {
           common.info(this.id, data.duration === 0
-            ? `成员[${data.target_id}]在群[${data.group_id}]被解除禁言`
-            : `成员[${data.target_id}]在群[${data.group_id}]被禁言${data.duration}秒`)
+            ? `成员[${data.user_id}]在群[${data.group_id}]被[${data.operator_id}]解除禁言`
+            : `成员[${data.user_id}]在群[${data.group_id}]被[${data.operator_id}]禁言${data.duration}秒`)
         }
         // 异步加载或刷新该群的群成员列表以更新禁言时长
         this.loadGroupMemberList(data.group_id)
         return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
+      case 'poke':
+        if (!data.group_id) {
+          common.info(this.id, `好友[${data.user_id}]戳了戳[${data.target_id}]`)
+          data.notice_type = 'friend'
+          data.operator_id = data.user_id
+          return await Bot.emit('notice.friend', await this.ICQQEvent(data))
+        } else {
+          common.info(this.id, `群[${data.group_id}]成员[${data.user_id}]戳了戳[${data.target_id}]`)
+          data.notice_type = 'group'
+          data.operator_id = data.user_id
+          data.user_id = data.target_id
+          return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        }
       case 'notify':
         switch (data.sub_type) {
           case 'poke': {
@@ -216,9 +234,10 @@ class LagrangeCore {
         // if (time - pokeCD < 1500) return false
         // pokeCD = time
         break
-      case 'friend_add':
-        // shamrock暂未实现
+      case 'friend_add':{
+        common.info(this.id, `好友请求[${data.user_id}]`)
         break
+      }
       case 'essence': {
         // todo
         common.info(this.id, `群[${data.group_id}]成员[${data.sender_id}]的消息[${data.message_id}]被[${data.operator_id}]${data.sub_type === 'add' ? '设为' : '移除'}精华`)
@@ -471,7 +490,6 @@ class LagrangeCore {
       let gml = new Map()
       let memberList = await api.get_group_member_list(id, groupId)
       for (const user of memberList) {
-        user.card = user.nickname
         user.uin = this.id
         gml.set(user.user_id, user)
       }
@@ -499,7 +517,7 @@ class LagrangeCore {
 
     if (friendList && typeof friendList === 'object') {
       for (let i of friendList) {
-        i.nickname = i.user_name || i.user_displayname || i.user_remark
+        i.nickname = i.user_remark || i.user_displayname || i.user_name
         i.uin = this.id
         /** 给锅巴用 */
         Bot.fl.set(i.user_id, i)
@@ -656,14 +674,24 @@ class LagrangeCore {
 
   /** 上传群文件 */
   async upload_group_file (group_id, file) {
-    if (!fs.existsSync(file)) return true
+    file = await Bot.FormatFile(file)
+    if (!file.match(/^file:\/\//)) {
+      file = await Bot.FileToPath(file)
+      file = await Bot.FormatFile(file)
+    }
+    file = file.replace(/^file:\/\//, '')
     const name = path.basename(file) || Date.now() + path.extname(file)
     return await api.upload_group_file(this.id, group_id, file, name)
   }
 
   /** 上传好友文件 */
   async upload_private_file (user_id, file) {
-    if (!fs.existsSync(file)) return true
+    file = await Bot.FormatFile(file)
+    if (!file.match(/^file:\/\//)) {
+      file = await Bot.FileToPath(file)
+      file = await Bot.FormatFile(file)
+    }
+    file = file.replace(/^file:\/\//, '')
     const name = path.basename(file) || Date.now() + path.extname(file)
     return await api.upload_private_file(this.id, user_id, file, name)
   }
@@ -699,7 +727,6 @@ class LagrangeCore {
     if (user_id == '88888' || user_id == 'stdin') user_id = this.id
     try {
       let member = await api.get_group_member_info(this.id, group_id, user_id, refresh)
-      member.card = member.nickname
       return member
     } catch {
       return { card: 'LagrangeCore', nickname: 'LagrangeCore' }
@@ -732,16 +759,16 @@ class LagrangeCore {
         }
       } else {
         if (!data[i]?.message) continue
-        msg.push(data[i].message)
+        msg.push(data[i])
       }
     }
 
     if (msg.length) {
       for (let i of msg) {
         try {
-          const { message: content } = await this.getLagrangeCore(i)
+          const { message: content } = await this.getLagrangeCore(i.message)
           // const id = await this.sendApi('send_forward_msg', { messages: [{ type: 'node', data: { name: this.nickname || 'LagrangeCore', uin: String(this.id), content } }] })
-          makeForwardMsg.message.push({ type: 'node', data: { type: 'node', data: { name: this.nickname || 'LagrangeCore', uin: String(this.id), content } } })
+          makeForwardMsg.message.push({ type: 'node', data: { type: 'node', data: { name: (i.nickname == Bot.nickname) ? (this.nickname || 'LagrangeCore') : i.nickname, uin: String((i.user_id == Bot.uin) ? this.id : i.user_id), content } } })
         } catch (err) {
           common.error(this.id, err)
         }
@@ -789,29 +816,19 @@ class LagrangeCore {
         } catch {
           group_name = group_id
         }
-        e.log_message && common.info(this.id, `<群:${group_name || group_id}><用户:${sender?.nickname || sender?.card}(${user_id})> -> ${e.log_message}`)
+        e.log_message && common.info(this.id, `<群:${group_name || group_id}><用户:${sender?.card || sender?.nickname}(${user_id})> -> ${e.log_message}`)
         /** 手动构建member */
         e.member = {
-          info: {
-            group_id,
-            user_id,
-            nickname: sender?.card,
-            last_sent_time: data?.time
-          },
-          card: sender?.card,
-          nickname: sender?.nickname,
-          group_id,
+          ...this.pickMember(group_id, user_id),
           is_admin: sender?.role === 'admin' || false,
           is_owner: sender?.role === 'owner' || false,
-          /** 获取头像 */
-          getAvatarUrl: (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${user_id}`,
           /** 禁言 */
           mute: async (time) => await api.set_group_ban(this.id, group_id, user_id, time)
         }
         e.group = { ...this.pickGroup(group_id) }
       } else {
         /** 私聊消息 */
-        e.log_message && common.info(this.id, `<好友:${sender?.nickname || sender?.card}(${user_id})> -> ${e.log_message}`)
+        e.log_message && common.info(this.id, `<好友:${sender?.card || sender?.nickname}(${user_id})> -> ${e.log_message}`)
         e.friend = { ...this.pickFriend(user_id) }
       }
     }
@@ -825,12 +842,8 @@ class LagrangeCore {
       if (e.group_id) {
         e.notice_type = 'group'
         e.group = { ...this.pickGroup(group_id) }
-        let fl = await Bot[this.id].api.get_stranger_info(Number(e.user_id))
-        e.member = {
-          ...fl,
-          card: fl?.nickname,
-          nickname: fl?.nickname
-        }
+        e.member = await Bot[this.id].api.get_stranger_info(Number(e.user_id))
+        e.nickname = e.member?.nickname
       } else {
         e.notice_type = 'friend'
         e.friend = { ...this.pickFriend(user_id) }
@@ -893,7 +906,7 @@ class LagrangeCore {
     /** 快速撤回 */
     e.recall = async () => await api.delete_msg(this.id, message_id)
     /** 快速回复 */
-    e.reply = async (msg, quote) => await this.sendReplyMsg(e, group_id || user_id, msg, quote)
+    e.reply = async (msg, quote) => await this.sendReplyMsg(e, group_id, user_id, msg, quote)
     /** 获取对应用户头像 */
     e.getAvatarUrl = (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${user_id}`
 
@@ -931,7 +944,7 @@ class LagrangeCore {
             let qq = i.data.qq
             ToString.push(`{at:${qq}}`)
             let groupMemberList = Bot[this.id].gml.get(group_id)?.get(qq)
-            let at = groupMemberList?.nickname || groupMemberList?.card || qq
+            let at = groupMemberList?.card || groupMemberList?.nickname || qq
             raw_message.push(`@${at}`)
             log_message.push(at == qq ? `@${qq}` : `<@${at}:${qq}>`)
           } catch (err) {
@@ -1176,11 +1189,12 @@ class LagrangeCore {
   /**
  * 回被动消息
  * @param {object} e - 接收的e - 喵崽格式
- * @param {number} id - 目标QQ
+ * @param {number} group_id
+ * @param {number} user_id
  * @param {string|object|array} msg - 消息内容
  * @param {boolean} quote - 是否引用回复
  */
-  async sendReplyMsg (e, id, msg, quote) {
+  async sendReplyMsg (e, group_id, user_id, msg, quote) {
     let { message, raw_message, node } = await this.getLagrangeCore(msg)
 
     if (quote) {
@@ -1188,8 +1202,8 @@ class LagrangeCore {
       raw_message = '[回复]' + raw_message
     }
 
-    if (e.isGroup) return await api.send_group_msg(this.id, id, message, raw_message, node)
-    return await api.send_private_msg(this.id, id, message, raw_message, node)
+    if (group_id) return await api.send_group_msg(this.id, group_id, message, raw_message, node)
+    return await api.send_private_msg(this.id, user_id, message, raw_message, node)
   }
 
   /**
@@ -1248,9 +1262,15 @@ class LagrangeCore {
           break
         case 'record':
           try {
-            let file = await Bot.Base64(i.file, { http: true ,file:true })
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
+              raw_message.push(`<语音:base64://...>`)
+            } else {
+              raw_message.push(`<语音:${file}>`)
+            }
             message.push({ type: 'record', data: { file } })
-            raw_message.push(`<语音:${i.file}>`)
           } catch (err) {
             common.error(this.id, '语音上传失败:', err)
             /** 都报错了还发啥？...我以前写的什么牛马 */
@@ -1263,23 +1283,29 @@ class LagrangeCore {
           try {
             /** 笨比复读! */
             if (i?.url) i.file = i.url
-            message.push({ type: 'video', data: { file: i.file } })
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
+              raw_message.push(`<视频:base64://...>`)
+            } else {
+              raw_message.push(`<视频:${file}>`)
+            }
+            message.push({ type: 'video', data: { file } })
           } catch (err) {
             common.error(this.id, '视频上传失败:', err)
             message.push({ type: 'text', data: { text: JSON.stringify(err) } })
             raw_message.push(JSON.stringify(err))
           }
-          raw_message.push(`<视频:${i.file}>`)
           break
         case 'image':
           try {
             /** 笨比复读! */
             if (i?.url) i.file = i.url
-            i.file = await Bot.FormatFile(i.file)
-            let file = await Bot.Base64(i.file, { http: true })
-            /** 判断是否为http */
-            if (!/^http(s)?:\/\//.test(file)) {
-              file = `base64://${file}`
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
               raw_message.push('<图片:base64://...>')
             } else {
               raw_message.push(`<图片:${file}>`)

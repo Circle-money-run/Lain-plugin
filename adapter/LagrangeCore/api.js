@@ -365,9 +365,10 @@ let api = {
   * @param {number} group_id - 群号
   * @param {string} file - 本地文件路径
   * @param {string} name - 储存名称
+  * @param {string} folder - 目标文件夹 默认群文件根目录
   */
-  async upload_group_file (id, group_id, file, name) {
-    const params = { group_id, file, name }
+  async upload_group_file (id, group_id, file, name, folder = '/') {
+    const params = { group_id, file, name, folder }
     return await this.SendApi(id, 'upload_group_file', params)
   },
 
@@ -588,6 +589,17 @@ let api = {
     return data
   },
 
+  /**
+   * 图片预上传
+   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
+   * @param {string} file - 待上传的图片
+   * @returns {Promise<string>} 图片链接
+   */
+  async upload_image (id, file) {
+    const params = { file }
+    return await this.SendApi(id, 'upload_image', params)
+  },
+
   async httpApi (id, action, headers, data, query = '') {
     if (!Cfg.Shamrock.baseUrl || !Cfg.Shamrock.baseUrl.startsWith('http')) {
       return common.warn(id, '未配置Shamrock主动http端口')
@@ -704,8 +716,7 @@ let api = {
 
     let res
     if (node) {
-      const id = await this.SendApi(uin, 'send_forward_msg', { messages: message.map(i => i.data) })
-      res = await this.SendApi(uin, 'send_private_msg', { user_id, message: { type: 'forward', data: { id } } })
+      res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data))
     } else {
       const params = { user_id, message }
       res = await this.SendApi(uin, 'send_private_msg', params)
@@ -738,8 +749,7 @@ let api = {
 
     let res
     if (node) {
-      const id = await this.SendApi(uin, 'send_forward_msg', { messages: message.map(i => i.data) })
-      res = await this.SendApi(uin, 'send_group_msg', { group_id, message: { type: 'forward', data: { id } } })
+      res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data))
     } else {
       const params = { group_id, message }
       res = await this.SendApi(uin, 'send_group_msg', params)

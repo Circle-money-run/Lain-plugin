@@ -1,6 +1,5 @@
 import { exec } from 'child_process'
 import fs from 'fs'
-import sizeOf from 'image-size'
 import lodash from 'lodash'
 import path from 'path'
 import moment from 'moment'
@@ -115,7 +114,7 @@ export default class adapterQQBot {
     return {
       is_admin: false,
       is_owner: false,
-      recallMsg: async () => Promise.reject(new Error('QQBot未支持')),
+      recallMsg: async (msg_id) => await this.recallGroupMsg(groupID, msg_id),
       sendMsg: async (msg) => await this.sendGroupMsg(groupID, msg),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
       getChatHistory: async () => [],
@@ -179,6 +178,15 @@ export default class adapterQQBot {
     return Number(id) ? `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${id}` : `https://q.qlogo.cn/qqapp/${this.id}/${id.split('-')[1] || id}/${size}`
   }
 
+  async recallGroupMsg (group_id, message_id) {
+    if (Bot.QQToOpenid) {
+      try {
+        group_id = await Bot.QQToOpenid(groupId, e, 'group')
+      } catch { }
+    }
+    return await this.sdk.recallGroupMessage(group_id, message_id)
+  }
+
   /** 转换格式给云崽处理 */
   async message (data, isGroup) {
     let { self_id: tinyId, ...e } = data
@@ -223,7 +231,7 @@ export default class adapterQQBot {
     /** 构建快速回复消息 */
     e.reply = async (msg, quote) => await this.sendReplyMsg(e, msg, quote)
     /** 快速撤回 */
-    e.recall = async () => { }
+    e.recall = async () => await this.recallGroupMsg(data.group_id, data.message_id)
     /** 将收到的消息转为字符串 */
     e.toString = () => e.raw_message
     /** 获取对应用户头像 */
@@ -402,6 +410,15 @@ export default class adapterQQBot {
     const message = []
     const Pieces = []
     let normalMsg = []
+    const content = []
+    const addText = (str)=> {
+      text.push(str)
+      content.push(str)
+    }
+    const addImage = (obj) => {
+      image.push(obj)
+      content.push(`![Lain-plugin #${obj.width}px #${obj.height}px](${obj.file.replace(/_/g, "%5F")})`)
+    }
 
     for (let i of data) {
       switch (i.type) {
@@ -414,11 +431,11 @@ export default class adapterQQBot {
             /** 模板1、4使用按钮替换连接 */
             if (e.bot.config.markdown.type == 1 || e.bot.config.markdown.type == 4) {
               for (let p of (this.HandleURL(i.text.trim()))) {
-                p.type === 'button' ? button.push(p) : text.push(p.text)
+                p.type === 'button' ? button.push(p) : addText(p.text)
               }
             } else {
               for (let p of (await Bot.HandleURL(i.text.trim()))) {
-                p.type === 'image' ? image.push(await this.getImage(p.file)) : text.push(p.text)
+                p.type === 'image' ? addImage(await this.getImage(p.file, e)) : addText(p.text)
               }
             }
           }
@@ -426,26 +443,26 @@ export default class adapterQQBot {
         case 'at':
           if (e.bot.config.markdown.type) {
             if ((i.qq || i.id) === 'all') {
-              text.push('@everyone')
+              addText('@everyone')
             } else {
               let qq
 
               if (Bot.QQToOpenid) {
                 try {
                   qq = await Bot.QQToOpenid(i.qq || i.id, e)
-                  text.push(`<@${qq}>`)
+                  addText(`<@${qq}>`)
                   break
                 } catch { }
               }
 
               qq = String(i.qq || i.id).trim().split('-')
               qq = qq[1] || qq[0]
-              text.push(`<@${qq}>`)
+              addText(`<@${qq}>`)
             }
           }
           break
         case 'image':
-          image.push(await this.getImage(i?.url || i.file))
+          addImage(await this.getImage(i?.url || i.file, e))
           break
         case 'video':
           message.push(await this.getVideo(i?.url || i.file))
@@ -558,16 +575,21 @@ export default class adapterQQBot {
       case 4:
       case '4':
         try {
-          /** 返回数组，无需处理，直接发送即可 */
-          if (image.length && text.length) {
-            Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }, ...image], button))
+          if (Bot.ContentToMarkdown && content.length) {
+            Pieces.push(...await Bot.ContentToMarkdown(e, content, button))
             button.length = 0
-          } else if (image.length) {
-            Pieces.push(...await Bot.Markdown(e, image, button))
-            button.length = 0
-          } else if (text.length) {
-            Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }], button))
-            button.length = 0
+          } else if (Bot.Markdown) {
+            /** 返回数组，无需处理，直接发送即可 */
+            if (image.length && text.length) {
+              Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }, ...image], button))
+              button.length = 0
+            } else if (image.length) {
+              Pieces.push(...await Bot.Markdown(e, image, button))
+              button.length = 0
+            } else if (text.length) {
+              Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }], button))
+              button.length = 0
+            }
           }
         } catch (_err) {
           console.error(_err)
@@ -585,92 +607,63 @@ export default class adapterQQBot {
   }
 
   /** 处理图片 */
-  async getImage (file) {
+  async getImage (file, e) {
     file = await Bot.FormatFile(file)
     const type = 'image'
-    try {
-      /** 自定义图床 */
-      if (Bot?.imageToUrl) {
-        const { width, height, url } = await Bot.imageToUrl(file)
-        common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
-        return { type, file: url, width, height }
-      } else if (Bot?.uploadFile) {
-        /** 老接口，后续废除 */
-        const url = await Bot.uploadFile(file)
-        common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
-        const { width, height } = sizeOf(await Bot.Buffer(file))
-        console.warn('[Bot.uploadFile]接口即将废除，请查看文档更换新接口！')
-        return { type, file: url, width, height }
+      try {
+        /** 自定义图床 */
+        if (Bot?.imageToUrl) {
+          const { width, height, url } = await Bot.imageToUrl(file)
+          common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
+          return { type, file: url, width, height }
+        } else if (Bot?.uploadFile) {
+          /** 老接口，后续废除 */
+          const url = await Bot.uploadFile(file)
+          common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
+          const { width, height } = sizeOf(await Bot.Buffer(file))
+          console.warn('[Bot.uploadFile]接口即将废除，请查看文档更换新接口！')
+          return { type, file: url, width, height }
+        }
+        /** ICQQ */
+        if (Cfg.ICQQ && lain?.file?.uploadImage) {
+          const { url, width, height } = await lain.file.uploadImage(file)
+          common.mark('Lain-plugin', `使用ICQQ发送图片：${url}`)
+          return { type, file: url, width, height }
+        }
+      } catch (error) {
+        logger.error('[调用错误][自定义图床] 将继续公网发送图片')
+        logger.error(error)
       }
-      /** ICQQ */
-      if (Cfg.ICQQ && lain?.file?.uploadImage) {
-        const { url, width, height } = await lain.file.uploadImage(file)
-        common.mark('Lain-plugin', `使用ICQQ发送图片：${url}`)
-        return { type, file: url, width, height }
+  
+      try {
+        /** QQ图床 预留 */
+        const QQ = Bot[this.id].config.other.QQ
+        if (QQ) {
+          const { width, height, url } = await Bot.uploadQQ(file, QQ)
+          common.mark('Lain-plugin', `QQ图床上传成功：${url}`)
+          return { type, file: url, width, height }
+        }
+      } catch (error) {
+        logger.error('[调用错误][QQ图床] 将继续公网发送图片')
+        logger.error(error)
       }
-    } catch (error) {
-      logger.error('[调用错误][自定义图床] 将继续公网发送图片')
-      logger.error(error)
-    }
-
-    try {
-      /** QQ图床 预留 */
-      const QQ = Bot[this.id].config.other.QQ
-      if (QQ) {
-        const { width, height, url } = await Bot.uploadQQ(file, QQ)
-        common.mark('Lain-plugin', `QQ图床上传成功：${url}`)
-        return { type, file: url, width, height }
-      }
-    } catch (error) {
-      logger.error('[调用错误][QQ图床] 将继续公网发送图片')
-      logger.error(error)
-    }
-
-    /** 公网 */
-    const { width, height, url } = await Bot.FileToUrl(file)
-    common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
-    return { type, file: url, width, height }
+  
+      /** 公网 */
+      const { width, height, url } = await Bot.FileToUrl(file)
+      common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
+      return { type, file: url, width, height }
   }
 
   /** 处理视频 */
   async getVideo (file) {
-    const type = 'video'
-    try {
-      /** 自定义接口 */
-      if (Bot?.videoToUrl) {
-        /** 视频接口 */
-        const url = await Bot.videoToUrl(file)
-        common.mark('Lain-plugin', `使用自定义服务器发送视频：${url}`)
-        return { type, file: url }
-      }
-      /** ICQQ */
-      if (Cfg.ICQQ && lain?.file?.uploadVideo) {
-        const url = await lain.file.uploadVideo(file)
-        common.mark('Lain-plugin', `使用ICQQ发送视频：${url}`)
-        return { type, file: url }
-      }
-    } catch (error) {
-      logger.error('[调用错误][自定义服务器] 将继续公网发送视频')
-      logger.error(error)
-    }
-
-    /** 现成url直接发 */
-    if (/^http(s)?:\/\//.test(file)) {
-      common.mark('Lain-plugin', `在线视频：${file}`)
-      return { type, file }
-    }
-
-    /** 公网 */
-    const { url } = await Bot.FileToUrl(file, type)
-    common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
-    return { type, file: url }
+    return { type: 'video', file: await Bot.FormatFile(file) }
   }
 
   /** 处理语音 */
   async getAudio (file) {
     /** icqq高清语音 */
     if (typeof file === 'string' && file.startsWith('protobuf://')) {
-      return { type: 'audio', file: await lain.file.getPttUrl(lain.file.proto(file)[3]) }
+      return { type: 'audio', file: await Bot.getPttUrl(Bot.ICQQproto(file)[3]) }
     }
 
     try {
@@ -682,12 +675,6 @@ export default class adapterQQBot {
           return { type: 'audio', file: url }
         }
       }
-      /** ICQQ */
-      if (Cfg.ICQQ && lain?.file?.uploadPtt) {
-        const url = await lain.file.uploadPtt(file)
-        common.mark('Lain-plugin', `使用ICQQ发送语音：${url}`)
-        return { type: 'audio', file: url }
-      }
     } catch (error) {
       logger.error('云转码失败')
       logger.error(error)
@@ -695,7 +682,7 @@ export default class adapterQQBot {
 
     const type = 'audio'
     const _path = process.cwd() + '/resources/temp'
-    await fs.promises.mkdir(_path)
+    try { await fs.promises.mkdir(_path) } catch (error) { }  // 尝试创建文件夹
     const mp3 = path.join(_path, `${Date.now()}.mp3`)
     const pcm = path.join(_path, `${Date.now()}.pcm`)
     const silk = path.join(_path, `${Date.now()}.silk`)
@@ -727,26 +714,7 @@ export default class adapterQQBot {
         return { type: 'text', text: `转码失败${err}` }
       })
 
-    try {
-      /** 自定义语音接口 */
-      if (Bot?.audioToUrl) {
-        const url = await Bot.audioToUrl(`file://${silk}`)
-        common.mark('Lain-plugin', `使用自定义服务器发送语音：${url}`)
-        setTimeout(() => {
-          fs.promises.unlink(silk, err => { logger.error(err) })
-        }, (Cfg.Server.InvalidTime || 30) * 1000)
-        return { type, file: url }
-      }
-    } catch (error) {
-      logger.error('[调用错误][自定义服务器] 将继续公网发送语音')
-    }
-
-    /** 公网 */
-    const { url } = await Bot.FileToUrl(`file://${silk}`, type)
-    common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
-    setTimeout(() => {
-      fs.promises.unlink(silk, err => { logger.error(err) })
-    }, (Cfg.Server.InvalidTime || 30) * 1000)
+    const url = `file://${silk}`
     return { type, file: url }
   }
 
@@ -791,10 +759,10 @@ export default class adapterQQBot {
             const button = await p[v.fnc](e)
             /** 无返回不添加 */
             if (button) return [...(Array.isArray(button) ? button : [button])]
-            return false
           }
         }
       }
+      return false
     } catch (error) {
       common.error('Lain-plugin', error)
       return false
@@ -813,6 +781,11 @@ export default class adapterQQBot {
 
     e.message.forEach(i => { if (i.type === 'text') e.msg = (e.msg || '') + (i.text || '').trim() })
     const { Pieces, reply } = await this.getQQBot(data, e)
+    if (Bot.QQToOpenid){
+      try {
+        userId = await Bot.QQToOpenid(userId, e, 'user')
+      } catch { }
+    }
     Pieces.forEach(i => {
       if (reply) i = Array.isArray(i) ? [...i, reply] : [i, reply]
       this.sdk.sendPrivateMessage(userId, i, this.sdk)
@@ -823,8 +796,6 @@ export default class adapterQQBot {
 
   /** 发送群消息 */
   async sendGroupMsg (groupID, data) {
-    /** 获取正确的id */
-    groupID = groupID.split('-')?.[1] || groupID
     /** 构建一个普通e给按钮用 */
     let e = {
       bot: Bot[this.id],
@@ -835,6 +806,15 @@ export default class adapterQQBot {
 
     e.message.forEach(i => { if (i.type === 'text') e.msg = (e.msg || '') + (i.text || '').trim() })
     const { Pieces, reply } = await this.getQQBot(data, e)
+    /** 获取正确的id */
+    if (Bot.QQToOpenid) {
+      try {
+        groupID = await Bot.QQToOpenid(groupId, e, 'group')
+      } catch {
+        groupID = groupID.split('-')[1] || groupID.split('-')[0] || groupID
+      }
+    }
+
     Pieces.forEach(i => {
       if (reply) i = Array.isArray(i) ? [...i, reply] : [i, reply]
       this.sdk.sendGroupMessage(groupID, i, this.sdk)
