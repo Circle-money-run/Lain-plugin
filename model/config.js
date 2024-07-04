@@ -109,6 +109,32 @@ Bot.lain = {
         display: 'wechat4u',
         version: dependencies.wechat4u.replace('^', '')
       }
-    }
+    },
+    Kook: {
+      /** 插件 */
+      version: {
+        id: 'Kook',
+        name: 'Kook',
+        version: adapter.Kook
+      },
+      /** 依赖包 */
+      apk: {
+        display: 'kasumi.js',
+        version: dependencies['kasumi.js'].replace('^', '')
+      }
+    },
+    Discord: {
+      /** 插件 */
+      version: {
+        id: 'Discord',
+        name: 'Discord',
+        version: adapter.Discord
+      },
+      /** 依赖包 - 暂时没决定好用哪个库 */
+      apk: {
+        display: 'discord.js',
+        version: dependencies['discord.js'].replace('^', '')
+      }
+    },
   }
 }
