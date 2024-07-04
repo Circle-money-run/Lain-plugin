@@ -33,7 +33,7 @@ pnpm install -P
 pnpm config set sharp_binary_host "https://npmmirror.com/mirrors/sharp" && pnpm config set sharp_libvips_binary_host "https://npmmirror.com/mirrors/sharp-libvips" && pnpm install -P
 ```
 
-### PS：若您使用的是ws地址是llonebot，请使用此椰奶进行点赞
+### PS：若您使用的是ws地址是llonebot，请使用此椰奶进行点赞（止语的椰奶点不起）
 ```
 https://gitee.com/lylnspace/yenai-plugin
 ```
