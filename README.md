@@ -37,7 +37,8 @@ pnpm config set sharp_binary_host "https://npmmirror.com/mirrors/sharp" && pnpm 
 ```
 https://gitee.com/lylnspace/yenai-plugin
 ```
-
+# 
+## 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
 ### 3.使用适配器
 
 请点击查看对应教程~

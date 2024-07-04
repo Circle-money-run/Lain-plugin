@@ -226,7 +226,7 @@ Markdown 源码：
 
 <details><summary>Markdown 消息附带发送按钮编写</summary>
 
-按钮仓库：[lava081/button](https://gitee.com/lava081/button)
+按钮仓库：[button](https://gitee.com/zzwh12/button)
 
 - 插件开发者请在插件包目录创建 `lain.support.js`，和锅巴一样。
 - 个人用户可在 `plugins/Lain-plugin/plugins/button`文件夹创建 `js` 文件、文件夹，可创建多个。
