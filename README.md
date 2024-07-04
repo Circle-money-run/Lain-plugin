@@ -105,3 +105,4 @@ pnpm config set sharp_binary_host "https://npmmirror.com/mirrors/sharp" && pnpm 
 - [XZhouQD-Lain](https://github.com/XZhouQD/Lain-plugin)
 - [Yunzai-Kook-Plugin](https://github.com/TimeRainStarSky/Yunzai-KOOK-Plugin)
 - [ws-plugin](https://github.com/XasYer/ws-plugin)
+- [discord.js](https://discord.js.org)
