@@ -41,9 +41,9 @@ Bot.Markdown = async function (e, data, button = []) {
 function parseMD (str) {
   /** 处理第一个标题 */
   str = str.replace(/^#/, '\r#')
-  let msg = str.split(/(\*\*\*|\*\*|\*|__|_|~~|~|``)/).filter(Boolean)
+  let msg = str.split(/(\]\(|\] \(|\*\*\*|\*\*|\*|__|_|~~|~|``)/).filter(Boolean)
 
-  let mdSymbols = ['***', '**', '*', '__', '_', '~~', '~']
+  let mdSymbols = ['](', '] (', '***', '**', '*', '__', '_', '~~', '~']
   let result = []
   let temp = ''
 
@@ -117,10 +117,10 @@ async function Button (e) {
           const button = await p[v.fnc](e)
           /** 无返回不添加 */
           if (button) return [...(Array.isArray(button) ? button : [button])]
-          return false
         }
       }
     }
+    return false
   } catch (error) {
     logger.error('Lain-plugin', error)
     return false
