@@ -48,7 +48,7 @@ https://gitee.com/lylnspace/yenai-plugin
 - [QQBot(群和频道)](./docs/QQBot.md)
 - [网页版微信](./docs/WeXin.md)
 - [Lagrange.Core](./docs/Lagrange.Core.md)
-- LLOneBot: 换个地址的事，都连 `/LLOneBot` 就完事了(目前已测试llonebot,lagrange,ws-plugin,napcat全部可用)
+- LLOneBot: 换个地址的事，都连 `/LLOneBot` 就完事了
 - Kook: `#kook设置+token` 就行了
 - Discord: `#dc设置+token` 就行了
 
