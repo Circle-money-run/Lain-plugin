@@ -1,6 +1,8 @@
-## [1.5.2]
+## [1.5.2](https://gitee.com/lylnspace/Lain-plugin) (2024-7-5)
+
 
 ### Bug Fixes
+
 * [help] 重构帮助图
 * [config] 修复加载是配置文件无法复制导致报错
 
