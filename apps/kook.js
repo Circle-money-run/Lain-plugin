@@ -170,7 +170,7 @@ export class kookCfg extends plugin {
         const cfg = YAML.parse(fs.readFileSync(kookCfgPath, "utf-8"));
 
         if (cfg.bot.length === 0) {
-            e.reply("目前没有Discord账号"); return false;
+            e.reply("目前没有KOOK账号"); return false;
         }
 
         let statusList = [];
