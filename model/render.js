@@ -16,7 +16,7 @@ const Render = {
 
     let BotName = 'Miao-Yunzai'
     return e.runtime.render('Lain-plugin', path, params, {
-      retType: cfg.retMsgId ? 'msgId' : 'default',
+      retType: cfg.retMsgId ? 'msgId' : 'base64',
       beforeRender ({ data }) {
         let pluginName = ''
         if (data.pluginName !== false) {
