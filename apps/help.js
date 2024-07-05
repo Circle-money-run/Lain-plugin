@@ -1,7 +1,7 @@
 import _ from 'lodash'
 import Render from '../model/render.js'
 import Version from '../model/version.js'
-import { helpCfg, helpList } from '../model/help.js'
+import { helpCfg, helpList, style } from '../model/help.js'
 
 export class help extends plugin {
   constructor() {
