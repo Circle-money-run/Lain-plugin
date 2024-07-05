@@ -1,21 +1,14 @@
 import fs from 'fs'
 import lodash from 'lodash'
-const Plugin_Path = `${process.cwd()}/plugins/Lain-plugin`;
-const README_path = `${Plugin_Path}/README.md`
-const CHANGELOG_path = `${Plugin_Path}/CHANGELOG.md`
-let yunzai_ver = '';
-try{
-  let packageJson = JSON.parse(fs.readFileSync(`${process.cwd()}/package.json`, 'utf8'));
-  yunzai_ver = packageJson.version;
-}catch(err){}
 
-let logs = {}
-let changelogs = []
-let currentVersion
-let versionCount = 5
+let packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 
 const getLine = function (line) {
   line = line.replace(/(^\s*\*|\r)/g, '')
+  if (/###/.test(line)) line = '`' + line + '`'
+  line = line.replace(/(shamrock|QQBot|QQGuild|ComWechat|WeXin|stdin)/gi, '`$1`')
+  line = line.replace(/fix[：:]/, '`fix:`').replace(/feat[：:]/, '`feat:`')
+  line = line.replace(/\(\[([^\]]+)\]\([^)]+\)\)/, '[$1]').replace(/\[|\]/g, '**')
   line = line.replace(/\s*`([^`]+`)/g, '<span class="cmd">$1')
   line = line.replace(/`\s*/g, '</span>')
   line = line.replace(/\s*\*\*([^\*]+\*\*)/g, '<span class="strong">$1')
@@ -24,80 +17,80 @@ const getLine = function (line) {
   return line
 }
 
-try {
-  if (fs.existsSync(CHANGELOG_path)) {
-    logs = fs.readFileSync(CHANGELOG_path, 'utf8') || ''
-	logs = logs.replace(/\t/g,'   ').split('\n')
-    let temp = {};
-    let lastLine = {}
-    lodash.forEach(logs, (line) => {
-      if (versionCount < 1) {
-        return false
-      }
-      let versionRet = /^#\s*([0-9a-zA-Z\\.~\s]+?)\s*$/.exec(line.trim())
-      if (versionRet && versionRet[1]) {
-        let v = versionRet[1].trim()
-        if (!currentVersion) {
-          currentVersion = v
-        } else {
-          changelogs.push(temp)
-          if (/0\s*$/.test(v) && versionCount > 0) {
-            //versionCount = 0
-			versionCount--
+const readLogFile = function (root, versionCount = 5) {
+  let logPath = `${root}/CHANGELOG.md`
+  let logs = {}
+  let changelogs = []
+  let currentVersion
+
+  try {
+    if (fs.existsSync(logPath)) {
+      logs = fs.readFileSync(logPath, 'utf8') || ''
+      logs = logs.split('\n')
+
+      let temp = {}
+      let lastLine = {}
+      lodash.forEach(logs, (line) => {
+        if (versionCount <= -1) {
+          return false
+        }
+        let versionRet = /#{2,3}\s*\[([0-9a-zA-Z\\.~\s]+)\]\(.*?\)\s*\(\s*(\d{4}-\d{2}-\d{2})\s*\)\s*$/.exec(line)
+        if (versionRet && versionRet[1]) {
+          let v = versionRet[1].trim()
+          if (!currentVersion) {
+            currentVersion = v
           } else {
+            changelogs.push(temp)
+            // if (/0\s*$/.test(v) && versionCount > 0) {
+            //   versionCount = 0
+            // } else {
             versionCount--
+            // }
+          }
+
+          temp = {
+            version: v,
+            logs: []
+          }
+        } else {
+          if (!line.trim()) {
+            return
+          }
+          if (/^###/.test(line)) {
+            lastLine = {
+              title: getLine(line),
+              logs: []
+            }
+            temp.logs.push(lastLine)
+          } else if (/\* /.test(line)) {
+            lastLine.logs.push(getLine(line))
           }
         }
-        temp = {
-          version: v,
-          logs: []
-        }
-      } else {
-        if (!line.trim()) {
-          return
-        }
-		if (/^\*/.test(line)) {
-			lastLine = {
-				title: getLine(line),
-				logs: []
-		}
-		if(!temp.logs){
-			temp = {
-				version: line,
-				logs: []
-			}
-		}
-		temp.logs.push(lastLine)
-        } else if (/^\s{2,}\*/.test(line)) {
-          lastLine.logs.push(getLine(line))
-        }
-      }
-    })
+      })
+    }
+  } catch (e) {
+    // do nth
   }
-} catch (e) {
-	logger.error(e);
-  // do nth
+  return { changelogs, currentVersion }
 }
 
-try{
-	if(fs.existsSync(README_path)){
-		let README = fs.readFileSync(README_path, 'utf8') || ''
-		let reg = /版本：(.*)/.exec(README)
-		if(reg){
-			currentVersion = reg[1]
-		}
-	}
-}catch(err){}
+const { changelogs, currentVersion } = readLogFile(`${process.cwd()}/plugins/Lain-plugin/`)
+
+const yunzaiVersion = packageJson.version
+const isMiao = packageJson.dependencies.sequelize ? true : false
 
 let Version = {
-  get ver () {
-    return currentVersion;
+  isMiao,
+  get version () {
+    return currentVersion
   },
-  get yunzai(){
-	  return yunzai_ver;
+  get yunzai () {
+    return yunzaiVersion
   },
-  get logs(){
-	  return changelogs;
-  }
+  get changelogs () {
+    return changelogs
+  },
+  readLogFile
 }
+
 export default Version
