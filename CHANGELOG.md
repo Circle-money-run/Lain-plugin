@@ -1,12 +1,7 @@
-## [1.5.2](https://gitee.com/lylnspace/Lain-plugin) (2024-7-5)
+## [1.5.2]
 
-
-### Bug Fixes
-
-* [help] 重构帮助图
-* [config] 修复加载是配置文件无法复制导致报错
-
-
+* 修复首次加载时会报错配置文件克隆失败
+* 重构帮助图显示
 
 ## [1.4.5](https://github.com/Zyy955/Lain-plugin/compare/1.4.4...1.4.5) (2023-12-29)
   
