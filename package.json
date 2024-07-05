@@ -30,7 +30,7 @@
     "file-type": "^19.0.0",
     "get-urls": "^12.1.0",
     "kasumi.js": "^0.6.0",
-    "qq-group-bot": "1.0.42",
+    "qq-group-bot": "1.1.0",
     "qrcode": "^1.5.3",
     "sharp": "^0.33.1",
     "silk-wasm": "^3.2.2",
