@@ -1,3 +1,10 @@
+## [1.5.3](https://github.com/Zyy955/Lain-plugin/compare/1.4.4...1.4.5) (2023-12-29)
+  
+
+### Bug Fixes
+
+* [QQBot] 适配QQBot私聊 ([eb4e57f](https://github.com/Zyy955/Lain-plugin/commit/eb4e57fb3d64d902904a00d8449435ab0beaf2f6))
+
 ## [1.5.2](https://github.com/Zyy955/Lain-plugin/compare/1.4.4...1.4.5) (2023-12-29)
   
 
