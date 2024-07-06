@@ -860,7 +860,7 @@ export default class adapterQQBot {
       this.send_count()
       logger.debug('发送回复消息：', JSON.stringify(msg))
       msg = Array.isArray(msg) ? [{ type: 'reply', id: e.message_id }, ...msg] : [{ type: 'reply', id: e.message_id }, msg]
-      if (e.group_id) {
+      if (!e.friend) {
         return { ok: true, data: await this.sdk.sendGroupMessage(e.data.group_id, msg, this.sdk) }
       } else {
         return { ok: true, data: await this.sdk.sendPrivateMessage(e.data.user_id, msg, this.sdk) }
