@@ -2,8 +2,8 @@
   "name": "lain-plugin",
   "version": "1.5.3",
   "author": "Lain.",
-  "github": "https://github.com/Zyy955/Lain-plugin",
-  "gitee": "https://gitee.com/Zyy955/Lain-plugin",
+  "github": "https://github.com/Circle-money-run/Lain-plugin",
+  "gitee": "https://gitee.com/lylnspace/Lain-plugin",
   "type": "module",
   "scripts": {
     "commitmsg": "validate-commit-msg",
