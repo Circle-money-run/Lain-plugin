@@ -26,6 +26,10 @@ git clone --depth=1 https://gitee.com/lylnspace/Lain-plugin ./plugins/Lain-plugi
 ```
 git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
 ```
+### ghproxy安装:
+```
+git clone --depth=1 https://mirror.ghproxy.com/https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
+```
 
 ### 请不要删除./Lain-plugin/config/config文件夹,否则会初始化失败,正在想办法修复
 
