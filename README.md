@@ -78,7 +78,6 @@ https://gitee.com/lylnspace/yenai-plugin
 - #铃音更新
 - #Lain更新
 
-
 ## 如何区分适配器
 
 - `e.adapter` || `Bot[uin].adapter`
