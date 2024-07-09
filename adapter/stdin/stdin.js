@@ -3,11 +3,17 @@ import { createInterface } from 'readline'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
 const uin = 'stdin'
+import _ from "lodash"
+import { fileTypeFromBuffer } from 'file-type'
+const path = process.cwd() + '/plugins/Lain-plugin/resources/stdin/imgs/'
+
+common.mkdirs(path)
 
 export default async function stdin () {
   /** 自定义标准输入头像 */
-  let avatar = 'default_avatar.jpg'
-  if (fs.existsSync('./plugins/Lain-plugin/resources/avatar.jpg')) avatar = 'avatar.jpg'
+  let avatar = process.cwd() + '/plugins/Lain-plugin/resources/stdin/default_avatar.jpg'
+  if (fs.existsSync(process.cwd() + '/plugins/Lain-plugin/resources/stdin/avatar.jpg')) {
+    avatar = process.cwd() + '/plugins/Lain-plugin/resources//stdin/avatar.jpg'}
 
   /** 构建基本参数 */
   Bot[uin] = {
@@ -21,7 +27,7 @@ export default async function stdin () {
     uin,
     name: Cfg.Stdin.name,
     nickname: Cfg.Stdin.name,
-    avatar: `../../../../../plugins/Lain-plugin/resources/${avatar}`,
+    avatar,
     stat: { start_time: Date.now() / 1000 },
     version: Bot.lain.adapter.stdin.version,
     /** 转发 */
@@ -48,6 +54,30 @@ export default async function stdin () {
 
   rl.on('line', async (input) => await Bot.emit('message', msg(input.trim())))
   await common.init('Lain:restart:stdin')
+}
+
+async function makeBuffer(file) {
+  if (Buffer.isBuffer(file)) return file
+  if (file.match(/^base64:\/\//))
+    return Buffer.from(file.replace(/^base64:\/\//, ''), 'base64')
+  else if (file.match(/^https?:\/\//))
+    return Buffer.from(await (await fetch(file)).arrayBuffer())
+  else if (fs.existsSync(file))
+    return Buffer.from(fs.readFileSync(file))
+  return file
+}
+
+async function fileType(data) {
+  const file = {}
+  try {
+    file.url = _.truncate(data, { length: 100 })
+    file.buffer = await makeBuffer(data)
+    file.type = await fileTypeFromBuffer(file.buffer)
+    file.path = `${path}${Date.now()}.${file.type.ext}`
+  } catch (err) {
+    common.error(uin, `文件类型检测错误：${logger.red(err)}`)
+  }
+  return file
 }
 
 function msg (msg) {
@@ -135,18 +165,73 @@ async function makeForwardMsg (forwardMsg) {
 }
 
 /** 发送消息 */
-async function sendMsg (msg) {
+async function sendMsg(msg) {
   if (!Array.isArray(msg)) msg = [msg]
-  const log = []
-  for (const i of msg) {
-    if (typeof i === 'string') {
-      log.push(i)
-    } else {
-      log.push(JSON.stringify(msg).slice(0, 2000))
+  for (let i of msg) {
+    if (typeof i != 'object')
+      i = { type: 'text', data: { text: i } }
+    else if (!i.data)
+      i = { type: i.type, data: { ...i, type: undefined } }
+
+    let file
+    if (i.data.file)
+      file = await fileType(i.data.file)
+
+    switch (i.type) {
+      case 'text':
+        i.data.text = String(i.data.text).trim()
+        if (!i.data.text) break
+        if (i.data.text.match('\n'))
+          i.data.text = `\n${i.data.text}`
+        common.info(uin, `发送文本：${i.data.text}`)
+        break
+      case 'image':
+        common.info(uin, `发送图片：${file.url}\n文件已保存到：${logger.cyan(file.path)}`)
+        fs.writeFileSync(file.path, file.buffer)
+        break
+      case 'record':
+        common.info(uin, `发送音频：${file.url}\n文件已保存到：${logger.cyan(file.path)}`)
+        fs.writeFileSync(file.path, file.buffer)
+        break
+      case 'video':
+        common.info(uin, `发送视频：${file.url}\n文件已保存到：${logger.cyan(file.path)}`)
+        fs.writeFileSync(file.path, file.buffer)
+        break
+      case 'reply':
+        break
+      case 'at':
+        break
+      case 'node':
+        sendForwardMsg(i.data)
+        break
+      default:
+        if (!Array.isArray(i?.data) || Object.keys(i.data).length === 0) break
+        i = JSON.stringify(i)
+        if (i.match('\n')) i = `\n${i}`
+        common.info(uin, `发送消息：${i}`)
     }
   }
   try { await common.MsgTotal(this.id, 'stdin') } catch { }
-  return common.info(uin, `发送消息：${log.join('\n')}`)
+  return { message_id: 'test123456' }
+}
+
+async function sendFile(file, name = path.basename(file)) {
+  const buffer = await makeBuffer(file)
+  if (!Buffer.isBuffer(buffer)) {
+    common.error(uin, `发送文件错误：找不到文件 ${logger.red(file)}`)
+    return false
+  }
+
+  const files = `${path}${Date.now()}-${name}`
+  common.info(uin, `发送文件：${file}\n文件已保存到：${logger.cyan(files)}`)
+  return fs.writeFileSync(files, buffer)
+}
+
+function sendForwardMsg(msg) {
+  const messages = []
+  for (const { message } of msg)
+    messages.push(sendMsg(message))
+  return { data: messages }
 }
 
 common.info('Lain-plugin', '标准输入适配器加载完成')
