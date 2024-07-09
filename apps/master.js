@@ -15,7 +15,7 @@ export class LainMaster extends plugin {
           fnc: 'master'
         },
         {
-          reg: /^#(删除|取消)主人.*/,
+          reg: /^#(强制)?(删除|取消)主人.*/,
           fnc: 'del_master',
           permission: 'master'
         },
@@ -58,8 +58,10 @@ export class LainMaster extends plugin {
     user_id = Number(user_id) || String(user_id)
 
     if (!user_id) return await e.reply('你都没有告诉我是谁！^_^')
+    if (!e.msg.includes('强制')){
     if (user_id === e.user_id) {
-        return await e.reply([segment.at(user_id), "不可以自己删除自己哦"])
+        return await e.reply([segment.at(user_id), "不可以自己删除自己哦，如果要删除自己，请执行#强制删除主人"])
+      }
       }
     const cfg = new Yaml('./config/config/other.yaml')
     if (!cfg.value('masterQQ', user_id)) return await e.reply("这个人不是主人啦(〃'▽'〃)", false, { at: true })
