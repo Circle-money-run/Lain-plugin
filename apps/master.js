@@ -58,6 +58,9 @@ export class LainMaster extends plugin {
     user_id = Number(user_id) || String(user_id)
 
     if (!user_id) return await e.reply('你都没有告诉我是谁！^_^')
+    if (user_id === e.user_id) {
+        return await e.reply([segment.at(user_id), "不可以自己删除自己哦"])
+      }
     const cfg = new Yaml('./config/config/other.yaml')
     if (!cfg.value('masterQQ', user_id)) return await e.reply("这个人不是主人啦(〃'▽'〃)", false, { at: true })
     cfg.delVal('masterQQ', user_id)
