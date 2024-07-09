@@ -1,3 +1,10 @@
+## [1.5.4](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-09)
+
+### Bug Fixes
+
+* [设置主人] 优化了删除主人，防止自己误删自己主人权限 ([51662a5](https://gitee.com/lylnspace/Lain-plugin/commit/51662a558524f0f6764a0f6b434623c321a3d286/))
+* [stdin] 将标准输入返回的图片之类储存到resources/stdin/imgs中([67c814b](https://gitee.com/lylnspace/Lain-plugin/commit/67c814b4b6b0d62bc836a10456c6b357c0dee1a0))
+
 ## [1.5.3](https://github.com/Zyy955/Lain-plugin/compare/1.4.4...1.4.5) (2023-12-29)
   
 
