@@ -2,9 +2,8 @@
 ## 简介
 `Lain-plugin`是一个围绕喵崽`Miao-Yunzai`开发的多适配器插件，让喵崽接入`QQ频道`、`微信`、`shamrock`等三方平台~，不再局限于ICQQ。
 
-### 本插件原主开发(Zyy955)从2024年2月20日18:00:00脱离开发，宣布永久停更，并已删除/私有插件原仓库
-### 支持原作者的新项目（活跃开发中）：[KarinJS/Karin](https://gitee.com/KarinJS/Karin)
-
+# 
+### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
 
 ## 使用
 ### 0. 前置：跳过云崽的ICQQ登录
@@ -49,8 +48,7 @@ pnpm config set sharp_binary_host "https://npmmirror.com/mirrors/sharp" && pnpm 
 ```
 https://gitee.com/lylnspace/yenai-plugin
 ```
-# 
-### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
+
 ### 3.使用适配器
 
 请点击查看对应教程~
