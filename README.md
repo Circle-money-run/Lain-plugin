@@ -1,6 +1,6 @@
 # 这里是一处Lain-Plugin备份仓库，有一定修改
 ## 简介
-`Lain-plugin`是一个围绕喵崽`Miao-Yunzai`开发的多适配器插件，让喵崽接入`QQ频道`、`微信`、`shamrock`等三方平台~，不再局限于ICQQ。
+`Lain-plugin`是一个围绕喵崽`Miao-Yunzai`开发的多适配器插件，让喵崽接入`QQ频道`、`微信`、`shamrock`、`KOOK`等三方平台~，不再局限于ICQQ。
 
 # 
 ### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
@@ -53,17 +53,40 @@ https://gitee.com/lylnspace/yenai-plugin
 
 请点击查看对应教程~
 
-- [标准输入](./docs/stdin.md)
-- [PC微信](./docs/WeChat.md)
-- [Shamrock](./docs/Shamrock.md)
-- [QQBot(群和频道)](./docs/QQBot.md)
-- [网页版微信](./docs/WeXin.md)
-- [Lagrange.Core](./docs/Lagrange.Core.md)
-- LLOneBot: 换个地址的事，都连 `/LLOneBot` 就完事了
-- Kook: `#kook设置+token` 就行了
-- Discord: `#dc设置+token` 就行了
+<details><summary>标准输入</summary><blockquote>
+ 作用：在控制台和在QQ一样执行指令，用于无法登录QQ情况下想执行指令。
 
-## 4.设置主人
+ 直接把`控制台`当成您的QQ`输入指令`即可！
+ 
+ 主人：`标准输入`默认为主人
+
+ 支持大部分基础指令，类似于锅巴登录等，不支持显示图片、适配、语音。
+  
+ 自定义椰奶状态头像：在`./plugins/Lain-plugin/resources`文件夹下方创建一个名称为`avatar.jpg`的图片
+ </blockquote></details>
+
+[PC微信](./docs/WeChat.md)
+[Shamrock](./docs/Shamrock.md)
+[QQBot(群和频道)](./docs/QQBot.md)
+[网页版微信](./docs/WeXin.md)
+[Lagrange.Core](./docs/Lagrange.Core.md)
+<details><summary>LLOneBot</summary><blockquote>
+
+  下载安装 [LLOneBot](https://github.com/LLOneBot/LLOneBot)，启用反向 WebSocket，添加地址：
+
+  ```
+  ws://localhost:2955/LLOneBot
+  ```
+
+</blockquote></details>
+<details><summary>KOOK</summary><blockquote>
+ ```#kook设置+token```
+ </blockquote></details>
+<details><summary>Discord</summary><blockquote>
+ ```#dc设置+token```
+ </blockquote></details>
+
+### 4.设置主人
 
 - 使用方法
   - 方法1：发送`#设置主人`，随后复制发送控制台的验证码即可成为主人
@@ -73,8 +96,7 @@ https://gitee.com/lylnspace/yenai-plugin
 
 ## 插件更新
 
-- #铃音更新
-- #Lain更新
+- #铃音更新 or #Lain更新
 
 ## 如何区分适配器
 
@@ -91,6 +113,9 @@ https://gitee.com/lylnspace/yenai-plugin
 - Discord: `Discord`
 
 ## 适配进度
+
+- [ ] 微信公众号适配器
+- [ ] Telegram适配器
 - [x] 标准输入
 - [x] 跳过登录QQ
 - [x] QQ频道适配器
