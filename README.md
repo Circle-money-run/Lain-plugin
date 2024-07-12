@@ -2,7 +2,7 @@
 ## 简介
 `Lain-plugin`是一个围绕喵崽`Miao-Yunzai`开发的多适配器插件，让喵崽接入`QQ频道`、`微信`、`shamrock`、`KOOK`等三方平台~，不再局限于ICQQ。
 
-# 
+
 ### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
 
 ## 使用
@@ -29,9 +29,6 @@ git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/La
 ```
 git clone --depth=1 https://mirror.ghproxy.com/https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
 ```
-
-### 请不要删除./Lain-plugin/config/config文件夹,否则会初始化失败,正在想办法修复
-
 
 ### 2.安装依赖
 
