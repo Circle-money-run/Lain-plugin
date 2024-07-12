@@ -62,15 +62,15 @@ https://gitee.com/lylnspace/yenai-plugin
  自定义椰奶状态头像：在`./plugins/Lain-plugin/resources`文件夹下方创建一个名称为`avatar.jpg`的图片
  </blockquote></details>
 
-[PC微信](./docs/WeChat.md)
+- [PC微信](./docs/WeChat.md)
 
-[Shamrock](./docs/Shamrock.md)
+- [Shamrock](./docs/Shamrock.md)
 
-[QQBot(群和频道)](./docs/QQBot.md)
+- [QQBot(群和频道)](./docs/QQBot.md)
 
-[网页版微信](./docs/WeXin.md)
+- [网页版微信](./docs/WeXin.md)
 
-[Lagrange.Core](./docs/Lagrange.Core.md)
+- [Lagrange.Core](./docs/Lagrange.Core.md)
 
 <details><summary>LLOneBot</summary><blockquote>
 
