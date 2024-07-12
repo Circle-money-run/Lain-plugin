@@ -63,10 +63,15 @@ https://gitee.com/lylnspace/yenai-plugin
  </blockquote></details>
 
 [PC微信](./docs/WeChat.md)
+
 [Shamrock](./docs/Shamrock.md)
+
 [QQBot(群和频道)](./docs/QQBot.md)
+
 [网页版微信](./docs/WeXin.md)
+
 [Lagrange.Core](./docs/Lagrange.Core.md)
+
 <details><summary>LLOneBot</summary><blockquote>
 
   下载安装 [LLOneBot](https://github.com/LLOneBot/LLOneBot)，启用反向 WebSocket，添加地址：
