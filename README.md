@@ -82,10 +82,14 @@ https://gitee.com/lylnspace/yenai-plugin
 
 </blockquote></details>
 <details><summary>KOOK</summary><blockquote>
- ```#kook设置+token```
+ ```
+ #kook设置+token
+ ```
  </blockquote></details>
 <details><summary>Discord</summary><blockquote>
- ```#dc设置+token```
+ ```
+ #dc设置+token
+ ```
  </blockquote></details>
 
 ### 4.设置主人
