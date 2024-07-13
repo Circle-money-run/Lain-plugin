@@ -15,7 +15,7 @@ lain.DAU = {}
 
 export default class adapterQQBot {
   /** 传入基本配置 */
-  constructor (sdk, start) {
+  constructor(sdk, start) {
     /** 开发者id */
     this.id = String(sdk.config.appid)
     /** sdk */
@@ -26,7 +26,7 @@ export default class adapterQQBot {
     if (!start) this.StartBot()
   }
 
-  async StartBot () {
+  async StartBot() {
     /** 群消息 */
     this.sdk.on('message.group', async (data) => {
       data = await this.message(data, true)
@@ -93,7 +93,7 @@ export default class adapterQQBot {
   }
 
   /** 加载缓存中的群、好友列表 */
-  async gmlList (type = 'gl') {
+  async gmlList(type = 'gl') {
     try {
       const List = await redis.keys(`lain:${type}:${this.id}:*`)
       List.forEach(async i => {
@@ -110,7 +110,7 @@ export default class adapterQQBot {
   }
 
   /** 群对象 */
-  pickGroup (groupID) {
+  pickGroup(groupID) {
     return {
       is_admin: false,
       is_owner: false,
@@ -140,7 +140,7 @@ export default class adapterQQBot {
   }
 
   /** 好友对象 */
-  pickFriend (userId) {
+  pickFriend(userId) {
     return {
       sendMsg: async (msg) => await this.sendFriendMsg(userId, msg),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
@@ -149,14 +149,14 @@ export default class adapterQQBot {
     }
   }
 
-  pickMember (groupID, userID) {
+  pickMember(groupID, userID) {
     return {
       member: this.member(groupID, userID),
       getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userID)
     }
   }
 
-  member (groupId, userId) {
+  member(groupId, userId) {
     const member = {
       info: {
         group_id: `${this.id}-${groupId}`,
@@ -174,11 +174,11 @@ export default class adapterQQBot {
     return member
   }
 
-  getAvatarUrl (size = 0, id) {
+  getAvatarUrl(size = 0, id) {
     return Number(id) ? `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${id}` : `https://q.qlogo.cn/qqapp/${this.id}/${id.split('-')[1] || id}/${size}`
   }
 
-  async recallGroupMsg (group_id, message_id) {
+  async recallGroupMsg(group_id, message_id) {
     if (Bot.QQToOpenid) {
       try {
         group_id = await Bot.QQToOpenid(groupId, e, 'group')
@@ -188,7 +188,7 @@ export default class adapterQQBot {
   }
 
   /** 转换格式给云崽处理 */
-  async message (data, isGroup) {
+  async message(data, isGroup) {
     let { self_id: tinyId, ...e } = data
     e.data = data
     e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
@@ -278,22 +278,22 @@ export default class adapterQQBot {
   }
 
   /** 判断是否启用功能 */
-  checkDisable (e, p, raw_message) {
+  checkDisable(e, p, raw_message) {
     let groupCfg = Cfg.getGroup(e.self_id)
     /** 白名单 */
-    if (!lodash.isEmpty(groupCfg.enable)) {
-      if (groupCfg.enable.includes(p.name)) {
-        /** 判断当前传入的值是否符合正则 */
-        for (let i of p.rule) {
-          i = new RegExp(i.reg)
-          if (i.test(raw_message.trim())) {
-            return true
-          }
-        }
-        logger.mark(`[Lain-plugin][${p.name}]功能已禁用`)
-        return false
-      }
-    }
+    // if (!lodash.isEmpty(groupCfg.enable)) {
+    //   if (groupCfg.enable.includes(p.name)) {
+    //     /** 判断当前传入的值是否符合正则 */
+    //     for (let i of p.rule) {
+    //       i = new RegExp(i.reg)
+    //       if (i.test(raw_message.trim())) {
+    //         return true
+    //       }
+    //     }
+    //     logger.mark(`[Lain-plugin][${p.name}]功能已禁用`)
+    //     return false
+    //   }
+    // }
 
     if (!lodash.isEmpty(groupCfg.disable)) {
       if (groupCfg.disable.includes(p.name)) {
@@ -311,7 +311,7 @@ export default class adapterQQBot {
   }
 
   /** 前缀处理 */
-  hasAlias (text, e, hasAlias = true) {
+  hasAlias(text, e, hasAlias = true) {
     text = text.trim()
     if (Bot[this.id].config.other.Prefix && text.startsWith('/')) {
       return text.replace(/^\//, '#')
@@ -335,7 +335,7 @@ export default class adapterQQBot {
   }
 
   /** 日志 */
-  messageLog (message) {
+  messageLog(message) {
     const logMessage = []
     message.forEach(i => {
       switch (i.type) {
@@ -356,7 +356,7 @@ export default class adapterQQBot {
   }
 
   /** 小兔崽子 */
-  async QQBotTips (data, groupId) {
+  async QQBotTips(data, groupId) {
     /** 首次进群后，推送防司马崽声明~ */
     if (!await redis.get(`lain:QQBot:tips:${groupId}`)) {
       const msg = []
@@ -373,7 +373,7 @@ export default class adapterQQBot {
   }
 
   /** ffmpeg转码 转为pcm */
-  async runFfmpeg (input, output) {
+  async runFfmpeg(input, output) {
     let cm
     let ret = await new Promise((resolve, reject) => exec('ffmpeg -version', { windowsHide: true }, (error, stdout, stderr) => resolve({ error, stdout, stderr })))
     return new Promise((resolve, reject) => {
@@ -401,7 +401,7 @@ export default class adapterQQBot {
   }
 
   /** 转换message */
-  async getQQBot (data, e) {
+  async getQQBot(data, e) {
     data = common.array(data)
     let reply
     let button = []
@@ -411,7 +411,7 @@ export default class adapterQQBot {
     const Pieces = []
     let normalMsg = []
     const content = []
-    const addText = (str)=> {
+    const addText = (str) => {
       text.push(str)
       content.push(str)
     }
@@ -607,60 +607,60 @@ export default class adapterQQBot {
   }
 
   /** 处理图片 */
-  async getImage (file, e) {
+  async getImage(file, e) {
     file = await Bot.FormatFile(file)
     const type = 'image'
-      try {
-        /** 自定义图床 */
-        if (Bot?.imageToUrl) {
-          const { width, height, url } = await Bot.imageToUrl(file)
-          common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
-          return { type, file: url, width, height }
-        } else if (Bot?.uploadFile) {
-          /** 老接口，后续废除 */
-          const url = await Bot.uploadFile(file)
-          common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
-          const { width, height } = sizeOf(await Bot.Buffer(file))
-          console.warn('[Bot.uploadFile]接口即将废除，请查看文档更换新接口！')
-          return { type, file: url, width, height }
-        }
-        /** ICQQ */
-        if (Cfg.ICQQ && lain?.file?.uploadImage) {
-          const { url, width, height } = await lain.file.uploadImage(file)
-          common.mark('Lain-plugin', `使用ICQQ发送图片：${url}`)
-          return { type, file: url, width, height }
-        }
-      } catch (error) {
-        logger.error('[调用错误][自定义图床] 将继续公网发送图片')
-        logger.error(error)
+    try {
+      /** 自定义图床 */
+      if (Bot?.imageToUrl) {
+        const { width, height, url } = await Bot.imageToUrl(file)
+        common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
+        return { type, file: url, width, height }
+      } else if (Bot?.uploadFile) {
+        /** 老接口，后续废除 */
+        const url = await Bot.uploadFile(file)
+        common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
+        const { width, height } = sizeOf(await Bot.Buffer(file))
+        console.warn('[Bot.uploadFile]接口即将废除，请查看文档更换新接口！')
+        return { type, file: url, width, height }
       }
-  
-      try {
-        /** QQ图床 预留 */
-        const QQ = Bot[this.id].config.other.QQ
-        if (QQ) {
-          const { width, height, url } = await Bot.uploadQQ(file, QQ)
-          common.mark('Lain-plugin', `QQ图床上传成功：${url}`)
-          return { type, file: url, width, height }
-        }
-      } catch (error) {
-        logger.error('[调用错误][QQ图床] 将继续公网发送图片')
-        logger.error(error)
+      /** ICQQ */
+      if (Cfg.ICQQ && lain?.file?.uploadImage) {
+        const { url, width, height } = await lain.file.uploadImage(file)
+        common.mark('Lain-plugin', `使用ICQQ发送图片：${url}`)
+        return { type, file: url, width, height }
       }
-  
-      /** 公网 */
-      const { width, height, url } = await Bot.FileToUrl(file)
-      common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
-      return { type, file: url, width, height }
+    } catch (error) {
+      logger.error('[调用错误][自定义图床] 将继续公网发送图片')
+      logger.error(error)
+    }
+
+    try {
+      /** QQ图床 预留 */
+      const QQ = Bot[this.id].config.other.QQ
+      if (QQ) {
+        const { width, height, url } = await Bot.uploadQQ(file, QQ)
+        common.mark('Lain-plugin', `QQ图床上传成功：${url}`)
+        return { type, file: url, width, height }
+      }
+    } catch (error) {
+      logger.error('[调用错误][QQ图床] 将继续公网发送图片')
+      logger.error(error)
+    }
+
+    /** 公网 */
+    const { width, height, url } = await Bot.FileToUrl(file)
+    common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
+    return { type, file: url, width, height }
   }
 
   /** 处理视频 */
-  async getVideo (file) {
+  async getVideo(file) {
     return { type: 'video', file: await Bot.FormatFile(file) }
   }
 
   /** 处理语音 */
-  async getAudio (file) {
+  async getAudio(file) {
     /** icqq高清语音 */
     if (typeof file === 'string' && file.startsWith('protobuf://')) {
       return { type: 'audio', file: await Bot.getPttUrl(Bot.ICQQproto(file)[3]) }
@@ -719,7 +719,7 @@ export default class adapterQQBot {
   }
 
   /** 转换为全局md */
-  async markdown (e, data, Button = true) {
+  async markdown(e, data, Button = true) {
     let markdown = {
       type: 'markdown',
       custom_template_id: e.bot.config.markdown.id,
@@ -749,7 +749,7 @@ export default class adapterQQBot {
   }
 
   /** 按钮添加 */
-  async button (e) {
+  async button(e) {
     try {
       for (let p of Button) {
         for (let v of p.plugin.rule) {
@@ -770,7 +770,7 @@ export default class adapterQQBot {
   }
 
   /** 发送好友消息 */
-  async sendFriendMsg (userId, data) {
+  async sendFriendMsg(userId, data) {
     userId = userId.split('-')?.[1] || userId
     /** 构建一个普通e给按钮用 */
     let e = {
@@ -781,7 +781,7 @@ export default class adapterQQBot {
 
     e.message.forEach(i => { if (i.type === 'text') e.msg = (e.msg || '') + (i.text || '').trim() })
     const { Pieces, reply } = await this.getQQBot(data, e)
-    if (Bot.QQToOpenid){
+    if (Bot.QQToOpenid) {
       try {
         userId = await Bot.QQToOpenid(userId, e, 'user')
       } catch { }
@@ -795,7 +795,7 @@ export default class adapterQQBot {
   }
 
   /** 发送群消息 */
-  async sendGroupMsg (groupID, data) {
+  async sendGroupMsg(groupID, data) {
     /** 构建一个普通e给按钮用 */
     let e = {
       bot: Bot[this.id],
@@ -824,7 +824,7 @@ export default class adapterQQBot {
   }
 
   /** 快速回复 */
-  async sendReplyMsg (e, msg) {
+  async sendReplyMsg(e, msg) {
     if (typeof msg === 'string' && msg.includes('歌曲分享失败：')) return false
     let res
     const { Pieces, normalMsg } = await this.getQQBot(msg, e)
@@ -855,7 +855,7 @@ export default class adapterQQBot {
   }
 
   /** 发送消息 */
-  async sendMsg (e, msg) {
+  async sendMsg(e, msg) {
     try {
       this.send_count()
       logger.debug('发送回复消息：', JSON.stringify(msg))
@@ -873,7 +873,7 @@ export default class adapterQQBot {
   }
 
   /** 返回结果 */
-  returnResult (res) {
+  returnResult(res) {
     const { timestamp } = res
     const time = (new Date(timestamp)).getTime()
     res = {
@@ -887,7 +887,7 @@ export default class adapterQQBot {
   }
 
   /** 转换文本中的URL为图片 */
-  HandleURL (msg) {
+  HandleURL(msg) {
     const message = []
     if (msg?.text) msg = msg.text
     /** 需要处理的url */
@@ -904,7 +904,7 @@ export default class adapterQQBot {
   }
 
   /** 获取日期 */
-  getNowDate () {
+  getNowDate() {
     const date = new Date()
     const dtf = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
     const [{ value: month }, , { value: day }, , { value: year }] = dtf.formatToParts(date)
@@ -912,7 +912,7 @@ export default class adapterQQBot {
   }
 
   /** 初始化 */
-  async getDAU () {
+  async getDAU() {
     const time = this.getNowDate()
     const msg_count = (await redis.get(`QQBotDAU:msg_count:${this.id}`)) || 0
     const send_count = (await redis.get(`QQBotDAU:send_count:${this.id}`)) || 0
@@ -937,7 +937,7 @@ export default class adapterQQBot {
   }
 
   /** dau统计 */
-  async dau () {
+  async dau() {
     try {
       if (!Cfg.Other.QQBotdau) return
       if (!lain.DAU[this.id]) lain.DAU[this.id] = await this.getDAU()
@@ -951,7 +951,7 @@ export default class adapterQQBot {
   }
 
   /** 下行消息量 */
-  async send_count () {
+  async send_count() {
     try {
       if (!Cfg.Other.QQBotdau) return
       if (!lain.DAU[this.id]) lain.DAU[this.id] = await this.getDAU()
@@ -965,7 +965,7 @@ export default class adapterQQBot {
   }
 
   /** 上行消息量 */
-  async msg_count (data) {
+  async msg_count(data) {
     try {
       if (!Cfg.Other.QQBotdau) return
       let needSetRedis = false

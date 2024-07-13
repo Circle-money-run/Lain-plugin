@@ -1,6 +1,6 @@
 {
   "name": "lain-plugin",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "author": "Lain.",
   "github": "https://github.com/Circle-money-run/Lain-plugin",
   "gitee": "https://gitee.com/lylnspace/Lain-plugin",
@@ -16,7 +16,7 @@
     "QQGuild": "0.5.2",
     "ComWeChat": "0.2.3",
     "CWeChatRobot": "0.0.8",
-    "stdin": "0.1.2",
+    "stdin": "0.1.3",
     "QQBot": "0.0.3",
     "WeXin": "0.0.3",
     "Kook": "1.1.0",
