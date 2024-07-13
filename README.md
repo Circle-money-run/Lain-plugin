@@ -49,6 +49,7 @@ https://gitee.com/lylnspace/yenai-plugin
 ### 3.使用适配器
 
 请点击查看对应教程~
+PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 <details><summary>标准输入</summary><blockquote>
  作用：在控制台和在QQ一样执行指令，用于无法登录QQ情况下想执行指令。
@@ -82,10 +83,14 @@ https://gitee.com/lylnspace/yenai-plugin
 
 </blockquote></details>
 <details><summary>KOOK</summary><blockquote>
- ```#kook设置+token```
+ ```
+#kook设置+token
+```
  </blockquote></details>
 <details><summary>Discord</summary><blockquote>
- ```#dc设置+token```
+ ```
+#dc设置+token
+```
  </blockquote></details>
 
 ### 4.设置主人
