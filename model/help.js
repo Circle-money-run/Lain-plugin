@@ -7,7 +7,7 @@ export const helpCfg = {
   "themeExclude": [
     "default"
   ],
-  "colCount": 5,
+  "colCount": 3,
   "bgBlur": true
 }
 export const helpList = [
@@ -43,6 +43,11 @@ export const helpList = [
         "icon": 8,
         "title": "#QQBotMD 2",
         "desc": "0=关闭 1=全局 2=仅正则 3=与内容分离"
+      },
+      {
+        "icon": 16,
+        "title": "QQBot适配私聊,群,频道！！",
+        "desc": ""
       },
       {
         "icon": 13,
@@ -81,7 +86,7 @@ export const helpList = [
       },
       {
         "icon": 11,
-        "title": "discord上线功能参照kook",
+        "title": "discord上线下线功能参照kook",
         "desc": "唔姆"
       }
     ]
@@ -112,9 +117,29 @@ export const helpList = [
     ]
   },
   {
-    "group": "其他",
+    "group": "插件管理",
     "auth": "master",
     "list": [
+      {
+        "icon": 1,
+        "title": "#铃音更新",
+        "desc": "更新铃音插件"
+      },
+      {
+        "icon": 18,
+        "title": "#铃音强制更新",
+        "desc": "强制更新插件"
+      },
+      {
+        "icon": 10,
+        "title": "#铃音更新日志",
+        "desc": "请添加描述"
+      },
+      {
+        "icon": 26,
+        "title": "#铃音帮助",
+        "desc": "就是本图啦"
+      },
       {
         "icon": 16,
         "title": "#设置主人",
@@ -124,11 +149,6 @@ export const helpList = [
         "icon": 5,
         "title": "#删除主人",
         "desc": "艾特指定用户"
-      },
-      {
-        "icon": 18,
-        "title": "#铃音更新",
-        "desc": "更新插件"
       },
       {
         "icon": 24,
@@ -143,13 +163,3 @@ export const helpList = [
     ]
   }
 ]
-export const style = {
-  fontColor: '#ceb78b',
-  fontShadow: 'none',
-  descColor: '#eee',
-  contBgColor: 'rgba(6, 21, 31, .5)',
-  contBgBlur: 3,
-  headerBgColor: 'rgba(6, 21, 31, .4)',
-  rowBgColor1: 'rgba(6, 21, 31, .2)',
-  rowBgColor2: 'rgba(6, 21, 31, .35)'
-}
