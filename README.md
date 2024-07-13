@@ -83,14 +83,14 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 </blockquote></details>
 <details><summary>KOOK</summary><blockquote>
- ```
+ 
  #kook设置+token
- ```
+ 
  </blockquote></details>
 <details><summary>Discord</summary><blockquote>
- ```
+ 
  #dc设置+token
- ```
+ 
  </blockquote></details>
 
 ### 4.设置主人
