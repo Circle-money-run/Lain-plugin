@@ -193,6 +193,7 @@ export default class adapterQQBot {
     e.data = data
     e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
     e.tiny_id = tinyId
+    e.time = data.timestamp
     e.self_id = this.id
     e.sendMsg = data.reply
     e.raw_message = e.raw_message.trim()
@@ -271,7 +272,7 @@ export default class adapterQQBot {
 
     /** 保存消息次数 */
     try { common.recvMsg(e.self_id, e.adapter) } catch { }
-    common.info(this.id, `<群:${e.group_id}><用户:${e.user_id}> -> ${this.messageLog(e.message)}`)
+    lain.info(this.id, `<群:${e.group_id}><用户:${e.user_id}> -> ${this.messageLog(e.message)}`)
     /** dau统计 */
     this.msg_count(data)
     return e
@@ -314,7 +315,7 @@ export default class adapterQQBot {
   hasAlias(text, e, hasAlias = true) {
     text = text.trim()
     if (Bot[this.id].config.other.Prefix && text.startsWith('/')) {
-      return text.replace(/^\//, '#')
+      return text.replace(/^\s*\/\s*/, "#")
     }
     /** 兼容前缀 */
     let groupCfg = MiaoCfg.getGroup(e.group_id)
@@ -326,7 +327,7 @@ export default class adapterQQBot {
       if (text.startsWith(name)) {
         /** 先去掉前缀 再 / => # */
         text = lodash.trimStart(text, name)
-        if (Bot[this.id].config.other.Prefix) text = text.replace(/^\//, '#')
+        if (Bot[this.id].config.other.Prefix) text = text.replace(/^\s*\/\s*/, "#")
         if (hasAlias) return name + text
         return text
       }
