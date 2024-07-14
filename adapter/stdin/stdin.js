@@ -5,7 +5,7 @@ import Cfg from '../../lib/config/config.js'
 const uin = 'stdin'
 import _ from "lodash"
 import { fileTypeFromBuffer } from 'file-type'
-const path = process.cwd() + '/plugins/Lain-plugin/resources/stdin/imgs/'
+const path = process.cwd() + '/resources/stdin/imgs'
 
 common.mkdirs(path)
 
