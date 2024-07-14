@@ -61,6 +61,8 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
  支持大部分基础指令，类似于锅巴登录等，不支持显示图片、适配、语音。
   
  自定义椰奶状态头像：在`./plugins/Lain-plugin/resources`文件夹下方创建一个名称为`avatar.jpg`的图片
+
+ 标准输入文件保存位置'./resources/stdin'
  </blockquote></details>
 
 - [PC微信](./docs/WeChat.md)

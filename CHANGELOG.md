@@ -2,11 +2,12 @@
 
 ### Bug Fixes
 
+* [Lagrange] 优化LagrangeCore([d44f864](https://gitee.com/lylnspace/Lain-plugin/commit/d44f864f6ea3c4ee983b0af2e39bf40630554530))
 * [QQBot] 修改日志输出([e5252c5](https://gitee.com/lylnspace/Lain-plugin/commit/e5252c592169dae3edfe73b14ec4c9aeac0c89ec))
 * [help] 重构铃音帮助图([3d42f15](https://gitee.com/lylnspace/Lain-plugin/commit/3d42f15501e687792b19b0275b4e94013f1e180f))
 * [白名单] 去除无用的指令白名单by 无语望仓天([67c814b](https://gitee.com/lylnspace/Lain-plugin/commit/67c814b4b6b0d62bc836a10456c6b357c0dee1a0))
 * [设置主人] 优化了删除主人，防止自己误删自己主人权限 ([51662a5](https://gitee.com/lylnspace/Lain-plugin/commit/51662a558524f0f6764a0f6b434623c321a3d286/))
-* [stdin] 将标准输入返回的图片之类储存到resources/stdin/imgs中([67c814b](https://gitee.com/lylnspace/Lain-plugin/commit/67c814b4b6b0d62bc836a10456c6b357c0dee1a0))
+* [stdin] 将标准输入返回的图片之类储存到./resources/stdin/imgs中([67c814b](https://gitee.com/lylnspace/Lain-plugin/commit/67c814b4b6b0d62bc836a10456c6b357c0dee1a0))
 
 
 ## [1.5.3](https://github.com/Zyy955/Lain-plugin/compare/1.4.4...1.4.5) (2023-12-29)
