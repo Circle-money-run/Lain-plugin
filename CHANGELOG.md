@@ -2,6 +2,7 @@
 
 ### Bug Fixes
 
+* [QQBot] 修改日志输出([e5252c5](https://gitee.com/lylnspace/Lain-plugin/commit/e5252c592169dae3edfe73b14ec4c9aeac0c89ec))
 * [help] 重构铃音帮助图([3d42f15](https://gitee.com/lylnspace/Lain-plugin/commit/3d42f15501e687792b19b0275b4e94013f1e180f))
 * [白名单] 去除无用的指令白名单by 无语望仓天([67c814b](https://gitee.com/lylnspace/Lain-plugin/commit/67c814b4b6b0d62bc836a10456c6b357c0dee1a0))
 * [设置主人] 优化了删除主人，防止自己误删自己主人权限 ([51662a5](https://gitee.com/lylnspace/Lain-plugin/commit/51662a558524f0f6764a0f6b434623c321a3d286/))
