@@ -13,7 +13,8 @@ export default async function stdin () {
   /** 自定义标准输入头像 */
   let avatar = process.cwd() + '/plugins/Lain-plugin/resources/stdin/default_avatar.jpg'
   if (fs.existsSync(process.cwd() + '/plugins/Lain-plugin/resources/stdin/avatar.jpg')) {
-    avatar = process.cwd() + '/plugins/Lain-plugin/resources//stdin/avatar.jpg'}
+    avatar = process.cwd() + '/plugins/Lain-plugin/resources/stdin/avatar.jpg'
+    }
 
   /** 构建基本参数 */
   Bot[uin] = {
