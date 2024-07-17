@@ -215,6 +215,7 @@ export default class Kook {
             case 10:
                 const eventObj = JSON.parse(event.content);
                 const modules = eventObj[0]?.modules;
+                console.log(modules);
                 if (modules && Array.isArray(modules)) {
                     // 文件卡片消息
                     if (modules.filter(item => item.type === "file").length) {
@@ -236,6 +237,20 @@ export default class Kook {
                                 }
                             }
                         }
+                    }
+                    // 带图片的文本消息
+                    if (modules.filter(item => item.type === 'section').length) {
+                        for (const item of modules.filter(item => item.type === 'section')) {
+                            item.text.content = item.text.content.replace(/\\(.)/g, "$1");
+                            item.text.content = item.text.content.replace(/\(met\)/, '@');
+                            item.text.content = item.text.content.replace(/\(met\)/, '');
+                            item.text.content = item.text.content.replace(/\\/g, '');
+                            item.text.content = item.text.content.replace(/@(.*) /, '');
+
+                            data.message.push({ type: 'text', text: item.text.content });
+                            data.raw_message += item.text.content;
+                        }
+
                     }
                     // 其他的不知道, 暂不处理
                     else { common.warn(id, `未知卡片消息: ${JSON.stringify(eventObj)}`); }
@@ -334,7 +349,7 @@ export default class Kook {
 
         // 消息统计
         try {
-            data.bot.stat.recv_msg_cnt ++;
+            data.bot.stat.recv_msg_cnt++;
             common.recvMsg(id, "Kook");
             redis.set(`Yz:count:receive:msg:bot:${id}:total`, data.bot.stat.recv_msg_cnt);
         } catch { }
@@ -992,6 +1007,19 @@ export default class Kook {
                                 }
                             }
                         }
+                    }
+                    if (modules.filter(item => item.type === 'section').length) {
+                        for (const item of modules.filter(item => item.type === 'section')) {
+                            item.text.content = item.text.content.replace(/\\(.)/g, "$1");
+                            item.text.content = item.text.content.replace(/\(met\)/, '@');
+                            item.text.content = item.text.content.replace(/\(met\)/, '');
+                            item.text.content = item.text.content.replace(/\\/g, '');
+                            item.text.content = item.text.content.replace(/@(.*) /, '');
+
+                            data.message.push({ type: 'text', text: item.text.content });
+                            data.raw_message += item.text.content;
+                        }
+
                     }
                     // 其他的不知道, 暂不处理
                     else { common.warn(id, `未知卡片消息: ${JSON.stringify(eventObj)}`); }
