@@ -198,27 +198,6 @@ export default class adapterQQBot {
     e.sendMsg = data.reply
     e.raw_message = e.raw_message.trim()
 
-    /** 过滤事件 */
-    let priority = true
-    let raw_message = e.raw_message
-    if (e.group_id && raw_message) {
-      raw_message = this.hasAlias(raw_message, e, false)
-      raw_message = raw_message.replace(/^#?(\*|星铁|星轨|穹轨|星穹|崩铁|星穹铁道|崩坏星穹铁道|铁道)+/, '#星铁')
-    }
-
-    for (let v of loader.priority) {
-      // eslint-disable-next-line new-cap
-      let p = new v.class(e)
-      p.e = e
-      /** 判断是否启用功能 */
-      if (!this.checkDisable(e, p, raw_message)) {
-        priority = false
-        return false
-      }
-    }
-
-    if (!priority) return false
-
     if (Bot[this.id].config.other.Prefix) {
       e.message.some(msg => {
         if (msg.type === 'text') {

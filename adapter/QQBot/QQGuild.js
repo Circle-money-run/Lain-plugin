@@ -147,26 +147,6 @@ export default class adapterQQGuild {
     let { message, raw_message, log_message, ToString } = await this.getMessage(data.message)
     data.message = message
 
-    /** 过滤事件 */
-    let priority = true
-    if (e.group_id && raw_message) {
-      raw_message = this.hasAlias(raw_message, e, false)
-      raw_message = raw_message.replace(/^#?(\*|星铁|星轨|穹轨|星穹|崩铁|星穹铁道|崩坏星穹铁道|铁道)+/, '#星铁')
-    }
-
-    for (let v of loader.priority) {
-      // eslint-disable-next-line new-cap
-      let p = new v.class(data)
-      p.e = data
-      /** 判断是否启用功能 */
-      if (!this.checkDisable(data, p, raw_message)) {
-        priority = false
-        return false
-      }
-    }
-
-    if (!priority) return false
-
     if (Bot[this.id].config.other.Prefix) {
       data.message.some(msg => {
         if (msg.type === 'text') {
