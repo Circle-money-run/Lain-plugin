@@ -65,7 +65,7 @@ export function supportGuoba () {
       description: '主要为云崽提供QQ频道、PC微信、网页版微信机器人等功能',
       // 显示图标，此为个性化配置
       // 图标可在 https://icon-sets.iconify.design 这里进行搜索
-      icon: 'mdi: image-filter-drama-outline',
+      icon: 'svg-spinners:wind-toy',
       // 图标颜色，例：#FF0000 或 rgb(255, 0, 0)
       iconColor: '#6bb9dd',
       // 如果想要显示成图片，也可以填写图标路径（绝对路径）
