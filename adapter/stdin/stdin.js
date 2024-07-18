@@ -74,7 +74,7 @@ async function fileType(data) {
     file.url = _.truncate(data, { length: 100 })
     file.buffer = await makeBuffer(data)
     file.type = await fileTypeFromBuffer(file.buffer)
-    file.path = `${path}${Date.now()}.${file.type.ext}`
+    file.path = `${path}/${Date.now()}.${file.type.ext}`
   } catch (err) {
     common.error(uin, `文件类型检测错误：${logger.red(err)}`)
   }
@@ -223,7 +223,7 @@ async function sendFile(file, name = path.basename(file)) {
     return false
   }
 
-  const files = `${path}${Date.now()}-${name}`
+  const files = `${path}/${Date.now()}-${name}`
   common.info(uin, `发送文件：${file}\n文件已保存到：${logger.cyan(files)}`)
   return fs.writeFileSync(files, buffer)
 }
