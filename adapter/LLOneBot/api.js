@@ -576,15 +576,15 @@ let api = {
   },
 
   async httpApi (id, action, headers, data, query = '') {
-    if (!Cfg.Shamrock.baseUrl || !Cfg.Shamrock.baseUrl.startsWith('http')) {
+    if (!Cfg.Adapter.Shamrock.baseUrl || !Cfg.Adapter.Shamrock.baseUrl.startsWith('http')) {
       return common.warn(id, '未配置Shamrock主动http端口')
     }
     if (!headers) {
       headers = {}
     }
     headers['User-Agent'] = 'Lain-Plugin/1.3.3'
-    let baseUrl = Cfg.Shamrock.baseUrl
-    let token = Cfg.Shamrock.token
+    let baseUrl = Cfg.Adapter.Shamrock.baseUrl
+    let token = Cfg.Adapter.Shamrock.token
     if (token) {
       headers.Authorization = `Bearer ${token}`
     }

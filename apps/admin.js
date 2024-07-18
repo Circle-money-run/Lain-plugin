@@ -24,25 +24,25 @@ export class admin extends plugin {
       {
         regex: /#(Lain|铃音)设置端口/i,
         action: (msg) => {
-          this.yamlData('Config-bot', 'Server.port', Number(msg))
+          this.yamlData('Config-Server', 'port', Number(msg))
         }
       },
       {
         regex: /#(Lain|铃音)设置IP/i,
         action: (msg) => {
-          this.yamlData('Config-bot', 'Server.baseIP', msg)
+          this.yamlData('Config-Server', 'baseIP', msg)
         }
       },
       {
         regex: /#(Lain|铃音)设置url/i,
         action: (msg) => {
-          this.yamlData('Config-bot', 'Server.baseUrl', msg)
+          this.yamlData('Config-Server', 'baseUrl', msg)
         }
       },
       {
         regex: /#(Lain|铃音)设置文件过期时间/i,
         action: (msg) => {
-          this.yamlData('Config-bot', 'Server.InvalidTime', Number(msg))
+          this.yamlData('Config-Server', 'InvalidTime', Number(msg))
         }
       },
       {

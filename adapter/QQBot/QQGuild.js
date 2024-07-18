@@ -396,39 +396,6 @@ export default class adapterQQGuild {
     return { Pieces: message.length ? [message, ...Pieces] : Pieces, reply, messageLog: messageLog.join('') }
   }
 
-  /** 判断是否启用功能 */
-  checkDisable(e, p, raw_message) {
-    let groupCfg = Cfg.getGroup(e.self_id)
-    /** 白名单 */
-    // if (!lodash.isEmpty(groupCfg.enable)) {
-    //   if (groupCfg.enable.includes(p.name)) {
-    //     /** 判断当前传入的值是否符合正则 */
-    //     for (let i of p.rule) {
-    //       i = new RegExp(i.reg)
-    //       if (i.test(raw_message.trim())) {
-    //         return true
-    //       }
-    //     }
-    //     logger.mark(`[Lain-plugin][${p.name}]功能已禁用`)
-    //     return false
-    //   }
-    // }
-
-    if (!lodash.isEmpty(groupCfg.disable)) {
-      if (groupCfg.disable.includes(p.name)) {
-        /** 判断当前传入的值是否符合正则 */
-        for (let i of p.rule) {
-          i = new RegExp(i.reg)
-          if (i.test(raw_message.trim())) {
-            logger.mark(`[Lain-plugin][${p.name}]功能已禁用`)
-            return false
-          }
-        }
-      }
-    }
-    return true
-  }
-
   /** 前缀处理 */
   hasAlias(text, e, hasAlias = true) {
     text = text.trim()

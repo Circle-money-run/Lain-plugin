@@ -80,7 +80,7 @@ export function supportGuoba () {
           label: 'HTTP服务器设置'
         },
         {
-          field: 'bot.Server.baseUrl',
+          field: 'Server.baseUrl',
           label: '方法1：公网地址',
           bottomHelpMessage: '请输入HTTP服务的公网地址，服务器放行http端口',
           component: 'Input',
@@ -90,7 +90,7 @@ export function supportGuoba () {
           }
         },
         {
-          field: 'bot.Server.baseIP',
+          field: 'Server.baseIP',
           label: '方法2：公网IP',
           bottomHelpMessage: '请输入HTTP服务的公网IP，服务器放行http端口',
           component: 'Input',
@@ -100,7 +100,7 @@ export function supportGuoba () {
           }
         },
         {
-          field: 'bot.Server.port',
+          field: 'Server.port',
           label: '端口',
           bottomHelpMessage: '请输入HTTP服务器端口(Shamrock、QQBot共用)',
           component: 'InputNumber',
@@ -113,7 +113,7 @@ export function supportGuoba () {
           }
         },
         {
-          field: 'bot.Server.InvalidTime',
+          field: 'Server.InvalidTime',
           label: '临时文件失效时间',
           bottomHelpMessage: '请输入时间(单位：秒，QQBot使用)',
           component: 'InputNumber',
@@ -271,9 +271,7 @@ export function supportGuoba () {
             Stdin: Cfg.Stdin,
           },
           other: Cfg.Other,
-          bot: {
-            Server: Cfg.Server,
-          },
+          Server: Cfg.Server,
         }
       },
       // 设置配置的方法（前端点确定后调用的方法）
