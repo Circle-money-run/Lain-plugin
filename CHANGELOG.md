@@ -1,3 +1,11 @@
+## [1.5.5](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-18)
+
+### Fix
+* [stdin] 修改标准保持图片位置([5544032](https://gitee.com/lylnspace/Lain-plugin/commit/5544032197aca3916ddab6424394614b7f4339ec))
+* [config] 重构配置文件 ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
+* [锅巴] 适配锅巴，可以通过锅巴修改配置文件([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
+
+
 ## [1.5.4](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-09)
 
 ### Bug Fixes
