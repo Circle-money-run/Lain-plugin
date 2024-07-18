@@ -270,7 +270,7 @@ export function supportGuoba () {
             ComWeChat: Cfg.ComWeChat,
             Stdin: Cfg.Stdin,
           },
-          other: Cfg.other,
+          other: Cfg.Other,
           bot: {
             Server: Cfg.Server,
           },
