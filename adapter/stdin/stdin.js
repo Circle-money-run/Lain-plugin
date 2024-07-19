@@ -3,6 +3,7 @@ import { createInterface } from 'readline'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
 const uin = 'stdin'
+const pluginsLoader = (await import("../../../../lib/plugins/loader.js")).default
 import _ from "lodash"
 import { fileTypeFromBuffer } from 'file-type'
 const path = process.cwd() + '/resources/stdin/imgs'
@@ -52,7 +53,15 @@ export default async function stdin () {
   })
 
   rl.on('SIGINT', () => { rl.close(); process.exit() })
-
+  
+  function getInput() {
+    rl.question('', async (input) => {
+        common.info(uin, `系统信息：${input}`)
+        await pluginsLoader.deal(msg(input.trim()))
+        getInput()
+    })
+}
+getInput()
   rl.on('line', async (input) => await Bot.emit('message', msg(input.trim())))
   await common.init('Lain:restart:stdin')
 }
