@@ -1,14 +1,14 @@
 import { randomUUID } from 'crypto'
 import { WebSocketServer } from 'ws'
 import { fileTypeFromBuffer } from 'file-type'
-import common from '../../lib/common/common.js';
-import forward from "../../model/tool.js";
-import Runtime from "../../../../lib/plugins/runtime.js";
+import common from '../../lib/common/common.js'
+import forward from '../../model/tool.js'
+import Runtime from '../../../../lib/plugins/runtime.js'
 import Cfg from '../../lib/config/config.js'
 
 class AdapterComWeChat {
   /** 传入基本配置 */
-  constructor(bot, request) {
+  constructor (bot, request) {
     /** 存一下 */
     bot.request = request
     /** 连接key */
@@ -27,7 +27,7 @@ class AdapterComWeChat {
   }
 
   /** 处理监听事件 */
-  async event(data) {
+  async event (data) {
     lain.debug('Lain-plugin', `ws => ${data}`)
     data = JSON.parse(data)
     /** 带echo的属于主动请求的响应，另外保存 */
@@ -37,7 +37,7 @@ class AdapterComWeChat {
   }
 
   /** 元事件 */
-  async meta(data) {
+  async meta (data) {
     /** 处理事件 */
     switch (data.detail_type) {
       /** 连接建立成功 */
@@ -64,7 +64,7 @@ class AdapterComWeChat {
   }
 
   /** 消息事件 */
-  async message(data) {
+  async message (data) {
     /** 处理事件 */
     switch (data.detail_type) {
       /** 私聊消息事件 */
@@ -83,12 +83,12 @@ class AdapterComWeChat {
   }
 
   /** 请求事件 */
-  async request(data) {
+  async request (data) {
     /** 处理事件 */
     switch (data.detail_type) {
       /** 添加好友请求 */
       case 'wx.friend_request':
-        if (Cfg.Adapter.ComWeChat.autoFriend) {
+        if (Cfg.ComWeChat.autoFriend) {
           const { v3, v4, nickname, user_id } = data
           await this.sendApi('wx.accept_friend', { v3, v4 })
           lain.info(this.id, `自动同意好友申请：${nickname}(${user_id})`)
@@ -105,7 +105,7 @@ class AdapterComWeChat {
   }
 
   /** 通知事件 */
-  async notice(data) {
+  async notice (data) {
     /** 处理事件 */
     switch (data.detail_type) {
       /** 私聊拍一拍 */
@@ -124,7 +124,7 @@ class AdapterComWeChat {
   }
 
   /** 注册Bot */
-  async LoadBot() {
+  async LoadBot () {
     const data = await this.sendApi('get_self_info', {})
     /** 构建基本参数 */
     Bot[this.id] = {
@@ -134,7 +134,7 @@ class AdapterComWeChat {
       tl: new Map(),
       gml: new Map(),
       guilds: new Map(),
-      nickname: Cfg.Adapter.ComWeChat.name || data.user_name,
+      nickname: Cfg.ComWeChat.name || data.user_name,
       adapter: 'ComWeChat',
       uin: this.id,
       tiny_id: this.id,
@@ -170,7 +170,7 @@ class AdapterComWeChat {
   }
 
   /** 加载资源 */
-  async loadRes() {
+  async loadRes () {
     /** 获取群聊列表啦~ */
     const group_list = await this.sendApi('get_group_list', {})
 
@@ -195,7 +195,7 @@ class AdapterComWeChat {
   }
 
   /** 发送请求 */
-  async sendApi(action, params) {
+  async sendApi (action, params) {
     const echo = randomUUID()
     lain.debug(this.id, '[ws] send -> ' + JSON.stringify({ echo, action, params }))
     this.bot.send(JSON.stringify({ echo, action, params }))
@@ -224,7 +224,7 @@ class AdapterComWeChat {
   }
 
   /** 消息转换为ICQQ格式 */
-  async ICQQMessage(id, data) {
+  async ICQQMessage (id, data) {
     if (!data.message) data.message = [{ type: 'poke', data: { id: '' } }]
     let { message, ToString, raw_message, log_message } = await this.getMessage(data.message)
 
@@ -329,7 +329,7 @@ class AdapterComWeChat {
   }
 
   /** 构建message */
-  async getMessage(msg) {
+  async getMessage (msg) {
     let message = []
     let ToString = []
     let log_message = []
@@ -403,7 +403,7 @@ class AdapterComWeChat {
     return { message, ToString, raw_message, log_message }
   }
 
-  async pickMember(group_id, user_id) {
+  async pickMember (group_id, user_id) {
     let info = {
       group_id,
       user_id
@@ -416,7 +416,7 @@ class AdapterComWeChat {
   }
 
   /** 发好友消息 */
-  async sendFriendMsg(user_id, data) {
+  async sendFriendMsg (user_id, data) {
     const { message, raw_message } = await this.ComWeChatMessage(data, true)
     const params = {
       user_id,
@@ -428,7 +428,7 @@ class AdapterComWeChat {
   }
 
   /** 发群聊消息 */
-  async sendGroupMsg(group_id, data) {
+  async sendGroupMsg (group_id, data) {
     const { message, raw_message } = await this.ComWeChatMessage(data)
     const params = {
       group_id,
@@ -440,7 +440,7 @@ class AdapterComWeChat {
   }
 
   /** 转换为ComWeChat能使用的格式 */
-  async ComWeChatMessage(data, friend) {
+  async ComWeChatMessage (data, friend) {
     /** 标准化消息内容 */
     data = common.array(data)
     /** 保存 Shamrock标准 message */
@@ -506,7 +506,7 @@ class AdapterComWeChat {
   }
 
   /** 上传文件、图片 */
-  async get_file_id(type, i) {
+  async get_file_id (type, i) {
     const file = await Bot.Base64(i)
     const buffer = await Bot.Buffer(`base64://${file}`)
     let name = `${Date.now()}.png`
@@ -527,7 +527,7 @@ class AdapterComWeChat {
   }
 
   /** 群对象 */
-  pickGroup(id, group_id) {
+  pickGroup (id, group_id) {
     return {
       is_admin: false,
       is_owner: false,
@@ -541,7 +541,7 @@ class AdapterComWeChat {
   }
 
   /** 好友对象 */
-  pickFriend(id, user_id) {
+  pickFriend (id, user_id) {
     return {
       sendMsg: async (msg) => await this.sendFriendMsg(user_id, msg),
       recallMsg: async () => '',
@@ -552,23 +552,23 @@ class AdapterComWeChat {
   }
 
   /** 制作转发消息 */
-  async makeForwardMsg(id, message) {
+  async makeForwardMsg (id, message) {
     const e = {
       bot: Bot[id],
       user_id: id,
       adapter: this.adapter
     }
-    await Runtime.init(e);
-    const msg = await forward(message, e);
-    if (msg && msg.file) { return segment.image(msg.file); }
+    await Runtime.init(e)
+    const msg = await forward(message, e)
+    if (msg && msg.file) { return segment.image(msg.file) }
   }
 
   /** 群成员列表 */
-  async getMemberMap(group_id) {
+  async getMemberMap (group_id) {
     return await this.sendApi('get_group_list', { group_id })
   }
 
-  async getGroupMemberInfo(group_id, user_id) {
+  async getGroupMemberInfo (group_id, user_id) {
     return await this.sendApi('get_group_member_info', { group_id, user_id })
   }
 }
