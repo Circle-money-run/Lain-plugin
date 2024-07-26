@@ -14,3 +14,5 @@ plugins/button
 /src
 adapter/Bot/icqqs.js
 Temp/
+pnpm-lock.yaml
+package-lock.json
