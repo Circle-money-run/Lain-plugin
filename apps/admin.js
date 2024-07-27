@@ -135,8 +135,6 @@ export class admin extends plugin {
   adminUl () {
     const ul = []
     const Server = Cfg.Server
-    const Shamrock = Cfg.Shamrock
-    const other = Cfg.Other
 
     /** HTTPServer设置 */
     ul.push({
@@ -176,12 +174,12 @@ export class admin extends plugin {
         {
           line: '开关',
           hint: '#铃音设置标准输入 开启/关闭',
-          status: Adapter.Stdin.state
+          status: Cfg.getAdapter().Stdin.state
         },
         {
           line: '名称',
           hint: '#铃音设置标准输入名称 标准输入',
-          status: Adapter.Stdin.name,
+          status: Cfg.getAdapter().Stdin.name,
           desc: '椰奶状态、土块状态中显示名称'
         }
       ]
@@ -193,19 +191,19 @@ export class admin extends plugin {
         {
           line: '主动HTTP Url',
           hint: '#铃音设置三叶草url http://127.0.0.1:5700',
-          status: Adapter.Shamrock.baseUrl ? '已设置' : '未设置',
+          status: Cfg.getAdapter().Shamrock.baseUrl ? '已设置' : '未设置',
           desc: '暂未实现'
         },
         {
           line: '鉴权Token',
           hint: '#铃音设置三叶草token abc123',
-          status: Adapter.Shamrock.token ? '已设置' : '未设置',
+          status: Cfg.getAdapter().Shamrock.token ? '已设置' : '未设置',
           desc: 'HTTP请求鉴权token，如果开放公网强烈建议配置'
         },
         {
           line: 'Github Token',
           hint: '#铃音设置三叶草Git abc123',
-          status: Adapter.Shamrock.githubKey ? '已设置' : '未设置',
+          status: Cfg.getAdapter().Shamrock.githubKey ? '已设置' : '未设置',
           desc: 'Github personal access token, 用于查看和下载shamrock版本信息'
         }
       ]
@@ -217,13 +215,13 @@ export class admin extends plugin {
         {
           line: '名称',
           hint: '#铃音设置PC微信名称 ComWeChat',
-          status: Adapter.ComWeChat.name ? Adapter.ComWeChat.name : '未设置',
+          status: Cfg.getAdapter().ComWeChat.name || '未设置',
           desc: '椰奶状态、土块状态中显示名称'
         },
         {
           line: '自动同意好友',
           hint: '#铃音设置PC微信好友 开启/关闭',
-          status: Adapter.ComWeChat.autoFriend,
+          status: Cfg.getAdapter().ComWeChat.autoFriend,
           desc: 'Windows版本的微信适配器'
         }
       ]
@@ -235,13 +233,13 @@ export class admin extends plugin {
         {
           line: '名称',
           hint: '#铃音设置微信名称 ComWeChat',
-          status: Adapter.WeXin.name ? Adapter.WeXin.name : '未设置',
+          status: Cfg.getAdapter().WeXin.name || '未设置',
           desc: '椰奶状态、土块状态中显示名称'
         },
         {
           line: '自动同意好友',
           hint: '#铃音设置微信好友 开启/关闭',
-          status: Adapter.WeXin.autoFriend,
+          status: Cfg.getAdapter().WeXin.autoFriend,
           desc: 'Web(网页版)版本的微信适配器'
         }
       ]
