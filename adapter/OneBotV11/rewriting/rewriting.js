@@ -14,12 +14,11 @@ export default class rewriting {
         let textPath = path.join(this.path, this.e.file.name)
         /** 获取文件下载链接 */
         let fileUrl
-        if (this.e.file.url) {
-            fileUrl = this.e.file.url
+        if (this.e?.message[0].url) {
+            fileUrl = this.e?.message[0].url
         } else {
             if (this.e.bot?.adapter === 'OneBotv11') {
                 const fileInfo = await (this.e.friend || this.e.group).getFileUrl(this.e.file.file_id)
-                //logger.info("文件", fileInfo)
                 if(fileInfo.file) fileUrl = fileInfo.file
             } else {
                 fileUrl = await (this.e.friend || this.e.group).getFileUrl(this.e.file.fid)
