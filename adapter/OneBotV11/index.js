@@ -1414,14 +1414,6 @@ export default OneBotV11WS
 common.info('Lain-plugin', 'OneBotV11适配器加载完成')
 
 
-/* 修改转发 */
-
-if (cfg.bot.skip_login) 
-Bot.makeForwardMsg = async (data) => {
-  let one = new OneBotV11()
-  return one.makeForwardMsg(data)
-}
-
 Bot.on('message', async (e) => {
   // 检查 e.message 是否包含 type 为 'file' 的对象
   if (e.bot?.sendUni) return false
