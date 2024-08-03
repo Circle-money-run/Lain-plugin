@@ -1,4 +1,4 @@
-## [1.5.6](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-18)
+## [1.6.0](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-18)
 
 ### Fix
 * [OneBotV11] ws地址新增OneBotV11,将不会移除原LLOneBot地址([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
