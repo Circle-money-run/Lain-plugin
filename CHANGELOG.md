@@ -1,11 +1,3 @@
-## [1.6.0](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-18)
-
-### Fix
-* [OneBotV11] ws地址新增OneBotV11,将不会移除原LLOneBot地址([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
-* [stdin] 标准输入实时响应,优化输入日志显示 ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
-* [QQBot] fix this.checkDisable is not afunction ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
-* [kook] fix:text card([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
-
 ## [1.6.1](https://github.com/Circle-money-run/Lain-plugin/compare/v1.6.0...v1.6.1) (2024-08-03)
 
 
@@ -14,6 +6,14 @@
 * 1 ([#26](https://github.com/Circle-money-run/Lain-plugin/issues/26)) ([#27](https://github.com/Circle-money-run/Lain-plugin/issues/27)) ([b7b5a8f](https://github.com/Circle-money-run/Lain-plugin/commit/b7b5a8f8913cb0dadbb0f94d129409b82e3de50b))
 * version ([65228e8](https://github.com/Circle-money-run/Lain-plugin/commit/65228e8aaf54491e3eab6aadafd28ad32128e41b))
 * version ([82e766c](https://github.com/Circle-money-run/Lain-plugin/commit/82e766c3b39b78cd0e47f442c5cc2ddc1292544c))
+
+## [1.6.0](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-18)
+
+### Fix
+* [OneBotV11] ws地址新增OneBotV11,将不会移除原LLOneBot地址([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
+* [stdin] 标准输入实时响应,优化输入日志显示 ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
+* [QQBot] fix this.checkDisable is not afunction ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
+* [kook] fix:text card([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 
 ## [1.5.5](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-18)
 
