@@ -6,6 +6,24 @@
 * [QQBot] fix this.checkDisable is not afunction ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 * [kook] fix:text card([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 
+## 1.0.0 (2024-08-03)
+
+
+### Features
+
+* ws地址新增OneBotV11，将不会移除原LLOneBot地址 ([b9565ff](https://github.com/Circle-money-run/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
+* 优化代码提交 ([78ead44](https://github.com/Circle-money-run/Lain-plugin/commit/78ead44b89679e979fdfce4d945ce8b0f1941884))
+
+
+### Bug Fixes
+
+* OneBotV11 ([ec886df](https://github.com/Circle-money-run/Lain-plugin/commit/ec886df97c6e1566d55e3b4ada56870c493e72cb))
+* qq-group-bot 1.0.34 to 1.0.42 ([1a86e11](https://github.com/Circle-money-run/Lain-plugin/commit/1a86e11b5c6f302a0a38cef63d49edd292314ac0))
+* render.js ([72f1e13](https://github.com/Circle-money-run/Lain-plugin/commit/72f1e13c5ee0b09d4b23c5c942cfaf5cea1ac7d5))
+* 修正`conwechat`错误 ([2780509](https://github.com/Circle-money-run/Lain-plugin/commit/27805092d07178373c8bf64a80dded72c9f8944b))
+* 修正错误 ([5cc157d](https://github.com/Circle-money-run/Lain-plugin/commit/5cc157db18d808ceb70134b06c0b728ee786c7e6))
+* 设置 ([4a6b691](https://github.com/Circle-money-run/Lain-plugin/commit/4a6b69143c5801796bf49a4c5b25176d0ef6efb0))
+
 ## [1.5.5](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-18)
 
 ### Fix
