@@ -1,4 +1,4 @@
-## [1.5.6](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-17)
+7## [1.5.6](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-17)
 
 ### Fix
 * [OneBotV11] ws地址新增OneBotV11,将不会移除原LLOneBot地址([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
@@ -71,14 +71,3 @@
 ### Bug Fixes
 
 * [QQBot] 适配QQBot私聊 ([eb4e57f](https://github.com/Zyy955/Lain-plugin/commit/eb4e57fb3d64d902904a00d8449435ab0beaf2f6))
-
-## [1.5.2](https://github.com/Zyy955/Lain-plugin/compare/1.4.4...1.4.5) (2023-12-29)
-  
-
-### Bug Fixes
-
-* [KOOK] #kook状态列表显示错误 ([eb4e57f](https://github.com/Zyy955/Lain-plugin/commit/eb4e57fb3d64d902904a00d8449435ab0beaf2f6))
-* [Lain] #铃音版本显示错误 ([2cf89f0](https://github.com/Zyy955/Lain-plugin/commit/2cf89f0a69d55d745817b452aa09b47ef200ae29))
-* [Help] 重构铃音帮助 ([2222f3d](https://github.com/Zyy955/Lain-plugin/commit/2222f3db68c7485f5e4976c536ac4d227cf8684a))
-* [render] 修复错误 ([ae1ccec](https://github.com/Zyy955/Lain-plugin/commit/ae1ccec12e810684ac2b3d047119e915a703f2bf))
-* common not defined ([49e524f](https://github.com/Zyy955/Lain-plugin/commit/49e524f19969e56c13fc6e7467da9ff62d4038d4))
