@@ -6,6 +6,13 @@
 * [QQBot] fix this.checkDisable is not afunction ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 * [kook] fix:text card([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 
+## [1.2.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.1.0...v1.2.0) (2024-08-03)
+
+
+### Features
+
+* 测试 ([7744ea9](https://github.com/Circle-money-run/Lain-plugin/commit/7744ea9b520f5cc0a2834e109a18733170bed19c))
+
 ## [1.1.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.0.1...v1.1.0) (2024-08-03)
 
 
