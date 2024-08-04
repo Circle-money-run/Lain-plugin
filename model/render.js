@@ -1,7 +1,8 @@
 import Version from './version.js'
+import Cfg from '../lib/config/config.js'
 
 function scale (pct = 1) {
-  let scale = 100
+  let scale = Cfg.Other.ImgQuality || 100;
   scale = Math.min(2, Math.max(0.5, scale / 100))
   pct = pct * scale
   return `style=transform:scale(${pct})`

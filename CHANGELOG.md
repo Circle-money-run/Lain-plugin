@@ -1,12 +1,3 @@
-## [1.6.1](https://github.com/Circle-money-run/Lain-plugin/compare/v1.6.0...v1.6.1) (2024-08-03)
-
-
-### Bug Fixes
-
-* 1 ([#26](https://github.com/Circle-money-run/Lain-plugin/issues/26)) ([#27](https://github.com/Circle-money-run/Lain-plugin/issues/27)) ([b7b5a8f](https://github.com/Circle-money-run/Lain-plugin/commit/b7b5a8f8913cb0dadbb0f94d129409b82e3de50b))
-* version ([65228e8](https://github.com/Circle-money-run/Lain-plugin/commit/65228e8aaf54491e3eab6aadafd28ad32128e41b))
-* version ([82e766c](https://github.com/Circle-money-run/Lain-plugin/commit/82e766c3b39b78cd0e47f442c5cc2ddc1292544c))
-
 ## [1.6.0](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-18)
 
 ### Fix
