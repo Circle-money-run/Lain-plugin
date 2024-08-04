@@ -6,7 +6,7 @@
 * [QQBot] fix this.checkDisable is not afunction ([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 * [kook] fix:text card([045cfa7](https://gitee.com/lylnspace/Lain-plugin/commit/045cfa76059ad3a56c071ea32aee40e321020762))
 
-## [1.5.5](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-18)
+## [1.5.5](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-07-19)
 
 ### Fix
 * [stdin] 修改标准保持图片位置([5544032](https://gitee.com/lylnspace/Lain-plugin/commit/5544032197aca3916ddab6424394614b7f4339ec))
