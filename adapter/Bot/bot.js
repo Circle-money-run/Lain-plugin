@@ -386,7 +386,7 @@ Bot.getUrls = function (url, exclude = []) {
  * Bot.Button 是一个函数，用于生成按钮列表。
  * @param {Array} list - 包含按钮信息的数组。每个对象可以有以下属性：
  *   @param {string} text - 按钮的显示文本。
- *   @param {number} style - 按钮的显示的颜色，0-灰色，1-蓝色。
+ *   @param {number} style - 按钮的显示的颜色，0-灰色，1-蓝色，3-红色，4-蓝色填充。
  *   @param {string} data - 按钮的自定义回复内容。
  *   @param {boolean} send - 如果为 true，则直接发送内容。
  *   @param {boolean} admin - 如果为 true，则仅管理员可以点击此按钮。
@@ -415,7 +415,7 @@ Bot.Button = function (list, line = 3) {
       })
       i.list = list
     }
-
+    /** 支持一维和二维数组表示按钮 */
     if (Array.isArray(i)) {
       button.push(...Bot.Button(i, 10))
     } else {
@@ -428,11 +428,12 @@ Bot.Button = function (list, line = 3) {
         }
         i.permission = false
       }
+      /** 构造单个按钮 */
       let Button = {
         id: String(id),
         render_data: {
           label: i.text || i.label || i.link,
-          style: (i.style == 0) ? 0 : 1,
+          style: Number(i.style) ?? 1,
           visited_label: i.text || i.label || i.link
         },
         action: {
