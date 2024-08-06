@@ -267,7 +267,7 @@ export default class Button {
       [  
         { label: '1.0' , link: 'https://im.qq.com/index/' },  // 跳转到链接的按钮
 
-        /* style: 0 - 灰色线框, 1 - 蓝色线框 */
+        /* style: 0 - 灰色线框, 1 - 蓝色线框, 3 - 灰色线框红字, 4 - 蓝色填充白字 */
         { label: '1.1' , style: '0' },  // 灰色线框按钮
 
         /* type: 0 - http或小程序, 1 - 回调后台接口, 2 - 自动在输入框 @bot data */
