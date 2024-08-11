@@ -6,7 +6,7 @@ import LagrangeCore from './LagrangeCore/index.js'
 import ComWeChat from './WeChat/index.js'
 import shamrock from './shamrock/index.js'
 import LLOneBot from "./LLOneBot/index.js";
-import OneBotV11 from "./OneBotV11/index.js";
+import OneBotV11 from "./OneBotv11/index.js";
 
 class WebSocket {
   constructor () {
