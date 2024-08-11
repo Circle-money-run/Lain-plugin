@@ -16,7 +16,7 @@ class WebSocket {
       '/ComWeChat': ComWeChat,
       '/LagrangeCore': LagrangeCore,
       '/LLOneBot': LLOneBot,
-      '/OneBotV11': OneBotV11
+      '/OneBotv11': OneBotv11
     }
   }
 
