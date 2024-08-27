@@ -54,19 +54,31 @@ let api = {
   * @param {string} personal_note - 个人备注
   * @param {number} [age] - 年龄 (可选)
   * @param {string} [birthday] - 生日 (格式：YYYY-MM-DD) (可选)
+  * @param {number} sex - 性别 (格式：0无/1男性/2女性) (可选)
   */
-  async set_qq_profile (id, nickname, company, email, college, personal_note, age, birthday) {
-    const params = { nickname, company, email, college, personal_note, age, birthday }
+  async set_qq_profile (id, nickname, company, email, college, personal_note, age, birthday, sex) {
+    const params = { nickname, company, email, college, personal_note, age, birthday, sex }
     return await this.SendApi(id, 'set_qq_profile', params)
+  },
+
+  /**
+  * 设置 QQ 头像 (非标准API / NapCat)
+  * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
+  * @param {string} file - 头像图片（支持 base64、文件路径、URL）
+  */
+  async set_qq_avatar (id, file) {
+    const params = { file }
+    return await this.SendApi(id, 'set_qq_avatar', params)
   },
 
   /**
   * 获取陌生人信息
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   * @param {string} user_id - 陌生人QQ
+  * @param {boolean} no_cache - 是否启用缓存
   */
-  async get_stranger_info (id, user_id) {
-    const params = { user_id }
+  async get_stranger_info (id, user_id, no_cache = false) {
+    const params = { user_id, no_cache }
     return await this.SendApi(id, 'get_stranger_info', params)
   },
 
@@ -658,7 +670,6 @@ let api = {
   */
   async send_group_forward_msg (id, group_id, messages) {
     const params = { group_id, messages }
-    // common.info('%j', params)
     return await this.SendApi(id, 'send_group_forward_msg', params)
   },
 
@@ -705,7 +716,11 @@ let api = {
     if (node) {
       // const id = await this.SendApi(uin, 'send_forward_msg', { messages: message.map(i => i.data) })
       // res = await this.SendApi(uin, 'send_private_msg', { user_id, message: { type: 'forward', data: { id } } })
-      res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data))
+      if (message[0]?.data?.id) {
+        res = await this.send_private_forward_msg(uin, user_id, message)
+      } else {
+        res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data))
+      }
     } else {
       if (message[0].type == "at") {
         message.splice(0,1)
@@ -743,7 +758,11 @@ let api = {
     if (node) {
       //const id = await this.SendApi(uin, 'send_forward_msg', { messages: message.map(i => i.data) })
       // res = await this.SendApi(uin, 'send_group_msg', { group_id, message: { type: 'forward', data: { id } } })
-      res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data))
+      if (message[0]?.data?.id) {
+        res = await this.send_group_forward_msg(uin, group_id, message)
+      } else {
+        res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data))
+      }
     } else {
       const params = { group_id, message }
       res = await this.SendApi(uin, 'send_group_msg', params)
@@ -770,7 +789,7 @@ let api = {
     Bot[id].ws.send(log)
 
     /** 等待响应 */
-    for (let i = 0; i < 3600; i++) {
+    for (let i = 0; i < 2400; i++) {
       const data = lain.echo[echo]
       if (data) {
         delete lain.echo[echo]
