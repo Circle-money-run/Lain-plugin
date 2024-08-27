@@ -1,5 +1,4 @@
 import { randomUUID } from 'crypto'
-import common from '../../lib/common/common.js'
 import fetch, { fileFromSync, FormData } from 'node-fetch'
 import Cfg from '../../lib/config/config.js'
 
@@ -365,10 +364,9 @@ let api = {
   * @param {number} group_id - 群号
   * @param {string} file - 本地文件路径
   * @param {string} name - 储存名称
-  * @param {string} folder - 目标文件夹 默认群文件根目录
   */
-  async upload_group_file (id, group_id, file, name, folder = '/') {
-    const params = { group_id, file, name, folder }
+  async upload_group_file (id, group_id, file, name) {
+    const params = { group_id, file, name }
     return await this.SendApi(id, 'upload_group_file', params)
   },
 
@@ -468,10 +466,10 @@ let api = {
   * @param {number} user_id - 私聊QQ
   * @param {number} group_id - 群号
   * @param {number} count - 获取的消息数量（默认为20）
-  * @param {number} message_seq - 起始消息的message_id（默认为0，表示从最后一条发言往前）
+  * @param {number} message_id - 起始消息的message_id（默认为0，表示从最后一条发言往前）
   */
-  async get_history_msg (id, message_type, user_id, group_id, count, message_seq) {
-    const params = { message_type, user_id, group_id, count, message_seq }
+  async get_history_msg (id, message_type, user_id, group_id, count, message_id) {
+    const params = { message_type, user_id, group_id, count, message_id }
     return await this.SendApi(id, 'get_history_msg', params)
   },
 
@@ -487,7 +485,6 @@ let api = {
     return await this.SendApi(id, 'get_group_msg_history', params)
   },
 
-  
   /**
   * 获取好友历史消息
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
@@ -589,32 +586,21 @@ let api = {
     return data
   },
 
-  /**
-   * 图片预上传
-   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
-   * @param {string} file - 待上传的图片
-   * @returns {Promise<string>} 图片链接
-   */
-  async upload_image (id, file) {
-    const params = { file }
-    return await this.SendApi(id, 'upload_image', params)
-  },
-
   async httpApi (id, action, headers, data, query = '') {
-    if (!Cfg.Adapter.Shamrock.baseUrl || !Cfg.Adapter.Shamrock.baseUrl.startsWith('http')) {
-      return common.warn(id, '未配置Shamrock主动http端口')
+    if (!Cfg.Shamrock.baseUrl || !Cfg.Shamrock.baseUrl.startsWith('http')) {
+      return lain.warn(id, '未配置Shamrock主动http端口')
     }
     if (!headers) {
       headers = {}
     }
     headers['User-Agent'] = 'Lain-Plugin/1.3.3'
-    let baseUrl = Cfg.Adapter.Shamrock.baseUrl
-    let token = Cfg.Adapter.Shamrock.token
+    let baseUrl = Cfg.Shamrock.baseUrl
+    let token = Cfg.Shamrock.token
     if (token) {
       headers.Authorization = `Bearer ${token}`
     }
     const bot = Bot[id]
-    if (!bot) return common.error(id, '不存在此Bot')
+    if (!bot) return lain.error(id, '不存在此Bot')
     let res = await fetch(baseUrl + '/' + action + query, {
       headers,
       body: data,
@@ -625,7 +611,7 @@ let api = {
       return result.data
     } else {
       let result = await res.json()
-      common.error(id, result)
+      lain.error(id, result)
       return {}
     }
   },
@@ -646,11 +632,15 @@ let api = {
       type = 'base64'
       file = file.replace('base64://', '')
     } else {
-      return common.error(id, `下载文件到缓存目录Api：未适配的格式，${file}`)
+      return lain.error(id, `下载文件到缓存目录Api：未适配的格式，${file}`)
     }
     let params = { [type]: file }
-    headers ? params.headers = headers : ''
-    thread_cnt ? params.thread_cnt = thread_cnt : ''
+    if (headers) {
+      params.headers = headers
+    }
+    if (thread_cnt) {
+      params.thread_cnt = thread_cnt
+    }
     return await this.SendApi(id, 'download_file', params)
   },
 
@@ -712,11 +702,12 @@ let api = {
       user_name = user_id
     }
     /** 打印日志 */
-    common.info(uin, `<发好友:${user_name}> => ${raw_message}`)
+    lain.info(uin, `<发好友:${user_name}> => ${raw_message}`)
 
     let res
     if (node) {
-      res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data))
+      const id = await this.SendApi(uin, 'send_private_forward_msg', { user_id, messages: message.map(i => i.data) })
+      res = await this.SendApi(uin, 'send_private_msg', { user_id, message: { type: 'forward', data: { id } } })
     } else {
       const params = { user_id, message }
       res = await this.SendApi(uin, 'send_private_msg', params)
@@ -745,11 +736,12 @@ let api = {
       group_name = group_id
     }
     /** 打印日志 */
-    common.info(uin, `<发送群聊:${group_name}> => ${raw_message}`)
+    lain.info(uin, `<发送群聊:${group_name}> => ${raw_message}`)
 
     let res
     if (node) {
-      res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data))
+      const id = await this.SendApi(uin, 'send_group_forward_msg', { group_id, messages: message.map(i => i.data) })
+      res = await this.SendApi(uin, 'send_group_msg', { group_id, message: { type: 'forward', data: { id } } })
     } else {
       const params = { group_id, message }
       res = await this.SendApi(uin, 'send_group_msg', params)
@@ -774,7 +766,7 @@ let api = {
     /** 序列化 */
     const log = JSON.stringify({ echo, action, params })
 
-    common.debug(id, '[ws] send -> ' + log)
+    lain.debug(id, '[ws] send -> ' + log)
     Bot[id].ws.send(log)
 
     /** 等待响应 */
@@ -783,9 +775,9 @@ let api = {
       if (data) {
         delete lain.echo[echo]
         if (data.status === 'ok') return data.data
-        else common.error(id, data); throw data
+        else lain.error(id, data); throw data
       } else {
-        await common.sleep(50)
+        await new Promise((resolve) => setTimeout(resolve, 50))
       }
     }
     throw new Error({ status: 'error', message: '请求超时' })
