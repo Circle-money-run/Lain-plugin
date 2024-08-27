@@ -133,7 +133,7 @@ export const helpList = [
       {
         "icon": 10,
         "title": "#铃音更新日志",
-        "desc": "请添加描述"
+        "desc": "获取铃音插件更新日志"
       },
       {
         "icon": 26,
