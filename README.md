@@ -153,8 +153,8 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 - [Lagrange.Core](https://github.com/LagrangeDev/Lagrange.Core)
 - [LLOneBot](https://github.com/LLOneBot/LLOneBot)
 - [XZhouQD-Lain](https://github.com/XZhouQD/Lain-plugin)
--
-[cnxysoft-Lain](https://github.com/cnxysoft/Lain-plugin)
+- [cnxysoft-Lain](https://github.com/cnxysoft/Lain-plugin)
+- [sky-summer-Lain](https://gitee.com/sky-summer/Lain-plugin)
 - [Yunzai-Kook-Plugin](https://github.com/TimeRainStarSky/Yunzai-KOOK-Plugin)
 - [ws-plugin](https://github.com/XasYer/ws-plugin)
 - [discord.js](https://discord.js.org)
