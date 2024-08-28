@@ -63,6 +63,8 @@ AppSecret(机器人密钥)：`abcdefghijklmnopqrstuvwxyz`
 
 目前由于官方API的限制，发图需要使用在线url，我准备了3种方法，请注意查看以下
 
+PS:目前默认直接将ip配置为0.0.0.0，没有公网也能发送图片
+
 - 方法1：
   - 图片：编写一个全局变量`Bot.imageToUrl`，接收一个参数，返回 `width, height, url`，例如花瓣图床，起点图床等。
   - 语音：编写一个全局变量`Bot.audioToUrl`，接收一个参数，返回 `url`。
