@@ -17,6 +17,8 @@ export class Reconnect extends plugin {
   }
 
   async reconnect () {
-    return await QQBot_start()
+    await QQBot_start()
+    return this.reply("操作成功，请留意控制台输出")
+
   }
 }
