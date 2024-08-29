@@ -45,12 +45,17 @@ export const helpList = [
         "desc": "0=关闭 1=全局 2=仅正则 3=与内容分离"
       },
       {
+        "icon": 25,
+        "title": "#铃音重连QQBot",
+        "desc": "手动重连QQBot,适用于某些特殊情况下掉线未自动重连"
+      },
+      {
         "icon": 16,
         "title": "QQBot适配私聊,群,频道！！",
         "desc": ""
       },
       {
-        "icon": 13,
+        "icon": 27,
         "title": "QQBot将在最近进行功能重构",
         "desc": "先挖坑"
       }
