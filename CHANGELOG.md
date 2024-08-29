@@ -1,3 +1,9 @@
+## [1.6.6](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-27)
+
+### Fix
+* [QQBot] 支持手动重连QQBot,防止某些情况下自动重连失效,请使用#铃音重连QQBot([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
+
+
 ## [1.6.4](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-27)
 
 ### Fix
