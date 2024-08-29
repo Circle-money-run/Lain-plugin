@@ -10,67 +10,82 @@ import WeChat4u from './WeChat-Web/index.js'
 import Kook from './Kook/index.js'
 import Discord from './Discord/index.js'
 
+async function Discord_start () {
+  try {
+    await new Discord()
+  } catch (err) {
+    common.error('Lain-plugin', 'Discord启动失败', err)
+  }
+}
+
+async function Kook_start () {
+  try {
+    await new Kook()
+  } catch (err) {
+    common.error('Lain-plugin', 'Kook启动失败', err)
+  }
+}
+
+async function QQBot_start () {
+  if (Object.values(Cfg.getToken()).length) {
+    Object.values(Cfg.getToken()).forEach(async bot => {
+      if (bot.model == 0 || bot.model == 2) {
+        try {
+          const SDK = new QQSDK(bot)
+          await SDK.start()
+          await new QQBot(SDK.sdk)
+          await new QQGuild(SDK.sdk)
+        } catch (err) {
+          logger.debug(err)
+          lain.error('Lain-plugin', `QQBot [${bot.appid}] 启动失败`, err?.data || err?.message || err)
+        }
+      }
+      if (bot.model == 1) {
+        try {
+          const SDK = new QQSDK(bot)
+          await SDK.start()
+          await new QQGuild(SDK.sdk)
+        } catch (err) {
+          logger.debug(err)
+          lain.error('Lain-plugin', `QQGuild [${bot.appid}] 启动失败`, err?.data || err?.message || err)
+        }
+      }
+    })
+  }
+}
+
+async function WeChat_start () {
+  const _path = fs.readdirSync('./plugins/Lain-plugin/config')
+  const JSONFile = _path.filter(file => file.endsWith('.json'))
+  if (JSONFile.length > 0) {
+    JSONFile.forEach(async i => {
+      const id = i.replace(/\.json$/gi, '')
+      try {
+        await new WeChat4u(id, i)
+      } catch (error) {
+        common.error('Lain-plugin', `微信 ${id} 登录失败，已跳过。`)
+        common.error('Lain-plugin', error)
+      }
+    })
+  }
+}
+
 /** 启动HTTP服务器，加载shamrock、Com微信适配器 */
 WebSocket.start()
-
 /** 加载标准输入 */
-if (Cfg.Stdin.state) stdin()
-
+if (Cfg.Stdin.state) await stdin()
 /** 加载Discord适配器 */
-try {
-  await new Discord();
-} catch (err) {
-  common.error('Lain-plugin', 'Discord启动失败', err)
-}
-
+await Discord_start()
 /** 加载Kook适配器 */
-try {
-  await new Kook()
-} catch (err) {
-  common.error('Lain-plugin', 'Kook启动失败', err)
-}
-
+await Kook_start()
 /** QQBot适配器 */
-if (Object.values(Cfg.getToken()).length) {
-  Object.values(Cfg.getToken()).forEach(async bot => {
-    if (bot.model == 0 || bot.model == 2) {
-      try {
-        const SDK = new QQSDK(bot)
-        await SDK.start()
-        await new QQBot(SDK.sdk)
-        await new QQGuild(SDK.sdk)
-      } catch (err) {
-        logger.debug(err)
-        lain.error('Lain-plugin', `QQBot [${bot.appid}] 启动失败`, err?.data || err?.message || err)
-      }
-    }
-    if (bot.model == 1) {
-      try {
-        const SDK = new QQSDK(bot)
-        await SDK.start()
-        await new QQGuild(SDK.sdk)
-      } catch (err) {
-        logger.debug(err)
-        lain.error('Lain-plugin', `QQGuild [${bot.appid}] 启动失败`, err?.data || err?.message || err)
-      }
-    }
-  })
-}
-
+await QQBot_start()
 /** 加载微信 */
-const _path = fs.readdirSync('./plugins/Lain-plugin/config')
-const JSONFile = _path.filter(file => file.endsWith('.json'))
-if (JSONFile.length > 0) {
-  JSONFile.forEach(async i => {
-    const id = i.replace(/\.json$/gi, '')
-    try {
-      await new WeChat4u(id, i)
-    } catch (error) {
-      common.error('Lain-plugin', `微信 ${id} 登录失败，已跳过。`)
-      common.error('Lain-plugin', error)
-    }
-  })
-}
+await WeChat_start()
 
 common.info('Lain-plugin', `Lain-plugin插件${Bot.lain.version}全部初始化完成~`)
 common.info('Lain-plugin', 'https://gitee.com/lylnspace/Lain-plugin')
+
+export {
+  QQBot_start
+}
