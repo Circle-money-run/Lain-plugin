@@ -26,9 +26,9 @@ async function Kook_start () {
   }
 }
 
-async function QQBot_start () {
-  if (Object.values(Cfg.getToken()).length) {
-    Object.values(Cfg.getToken()).forEach(async bot => {
+async function QQBot_start (cfgList) {
+  if (cfgList.length) {
+    cfgList.forEach(async bot => {
       if (bot.model == 0 || bot.model == 2) {
         try {
           const SDK = new QQSDK(bot)
@@ -79,7 +79,7 @@ await Discord_start()
 /** 加载Kook适配器 */
 await Kook_start()
 /** QQBot适配器 */
-await QQBot_start()
+await QQBot_start(Object.values(Cfg.getToken()))
 /** 加载微信 */
 await WeChat_start()
 
