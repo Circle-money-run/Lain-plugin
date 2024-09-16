@@ -20,41 +20,39 @@ class WebSocket {
     }
   }
 
-  /** run! */
   start () {
     this.server()
   }
 
   async server () {
-    /** 保存监听器返回 */
     lain.echo = new Map()
-    /** 微信登录 */
     Bot.lain.loginMap = new Map()
-    /** 临时文件 */
     lain.Files = new Map()
-    /** 创建Express应用程序 */
     const app = express()
-    /** 创建HTTP服务器 */
     this.Server = createServer(app)
 
-    /** 设置静态文件服务 */
+    // 日志中间件
+    app.use((req, res, next) => {
+      const { method, url } = req
+      const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress
+      logger.info(`[请求日志] ${method} ${url} 来自IP: ${ip}`)
+      next()
+    })
+
+    // 设置静态文件服务
     app.use('/api/File', express.static(process.cwd() + '/temp/FileToUrl'))
 
-    /** QQBotApi */
+    // GET
     app.get('/api/File/:token', async (req, res) => {
-      const { ip } = req
+      const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress
       const token = req.params.token
       const filePath = process.cwd() + '/temp/FileToUrl/' + req.params.token
-      /** 收到日志 */
       logger.mark('[GET请求] ' + logger.blue(`[${token}] ->[${req.get('host')}] ->[${ip}]`))
 
       try {
-        /** 读 */
         const File = lain.Files.get(filePath)
 
-        /** 缓存有 */
         if (File) {
-          // res.setHeader('Content-Type', File.mime)
           res.setHeader('Content-Type', 'application/octet-stream')
           res.setHeader('Content-Disposition', 'inline')
           logger.mark('[发送文件] ' + logger.blue(`[${token}] => [${File.md5}] => [${ip}]`))
@@ -70,7 +68,13 @@ class WebSocket {
       }
     })
 
-    /** 将WebSocket服务器实例与HTTP服务器关联 */
+    // POST
+    app.post('/api/submit', (req, res) => {
+      const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress
+      logger.mark(`[POST请求] ${req.url} 来自IP: ${ip}`)
+      res.json({ message: 'POST请求已接收', ip })
+    })
+
     this.Server.on('upgrade', (request, socket, head) => {
       const pathname = request.url
       if (!this.path[pathname]) {
@@ -85,7 +89,6 @@ class WebSocket {
 
     this.Server.listen(this.port, async () => this.log())
 
-    /** 捕获错误 */
     this.Server.on('error', async (error) => {
       if (error.code === 'EADDRINUSE') {
         logger.error(`[Lain-plugin] 端口${this.port}已被占用请自行解除`)
@@ -95,10 +98,8 @@ class WebSocket {
     })
   }
 
-  /** 打印启动日志 */
   log () {
     logger.info('Lain-plugin', `HTTP服务器：${logger.blue(`http://localhost:${this.port}`)}`)
-    /** 转为数组对象，循环打印 */
     Object.entries(this.path).forEach(([key, value]) => {
       logger.info('Lain-plugin', `本地 ${key.replace('/', '')} 连接地址：${logger.blue(`ws://localhost:${this.port}${key}`)}`)
     })
