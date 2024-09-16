@@ -104,7 +104,8 @@ export default class Button {
       ],
       [
         { label: '铃音更新', data: '#铃音更新' },
-        { label: '更新日志', data: '#铃音更新日志' }
+        { label: '更新日志', data: '#铃音更新日志' },
+        { label: '铃音重连QQBot', data: '#铃音重连QQBot' }
       ]
     ]
     return Bot.Button(button)
