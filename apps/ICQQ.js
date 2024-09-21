@@ -203,7 +203,7 @@ export class ICQQ_ extends plugin {
         })
         /** 监听下线事件 */
         bot.on("system.offline", async e => {
-            logger.error(`Bot：${nickname}(${e.self_id})掉线了...`)
+            logger.error(`Bot：${e.nickname}(${e.self_id})掉线了...`)
         })
     }
 
