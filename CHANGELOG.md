@@ -1,3 +1,8 @@
+## [1.7.2](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-09-21)
+
+### Fix
+* [Adapter] ICQQ多开([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
+
 ## [1.6.6](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-27)
 
 ### Fix
