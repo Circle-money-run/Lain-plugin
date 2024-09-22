@@ -112,7 +112,7 @@ export default class loginEvent extends EventListener {
   }
 
   async getTicket(url) {
-    let req = `https://hlhs-nb.cn/captcha/slider?key=${Bot.uin}`
+    let req = `https://HanXuan-GT.HF.Space/captcha/slider?key=${Bot.uin}`
     let ticket = ''
 
     let ws = new WebSocket(req)
