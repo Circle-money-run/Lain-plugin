@@ -210,7 +210,7 @@ export class ICQQ_ extends plugin {
     async delQQ(e) {
         if (e.sub_type !== "friend") return e.reply("请私聊操作")
         /** 先检查配置是否存在此账号 */
-        const config = new _Yaml(_path + "/config.yaml")
+        const config = new _Yaml(_path + "/config/icqq.yaml")
         const accountList = await config.get("account")
         const disabletList = await config.get("disable")
         if (!(accountList && Array.isArray(accountList)) && !(disabletList && Array.isArray(disabletList)))
