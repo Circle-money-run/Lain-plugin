@@ -16,3 +16,4 @@ adapter/Bot/icqqs.js
 Temp/
 pnpm-lock.yaml
 package-lock.json
+resources/stdin/
