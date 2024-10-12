@@ -1,13 +1,14 @@
 import { randomUUID } from 'crypto'
-import fs from 'fs'
 import path from 'path'
 import { WebSocketServer } from 'ws'
 import common from '../../lib/common/common.js'
 import { faceMap, pokeMap } from '../../model/shamrock/face.js'
 import api from './api.js'
+import cfg from '../../../../lib/config/config.js'
 
-class OneBotv11Core {
-  constructor (bot, request) {
+class OneBotV11 {
+  constructor (bot, request) { 
+    if(!bot && !request) return false
     /** 存一下 */
     bot.request = request
     /** 机器人QQ号 */
@@ -36,8 +37,8 @@ class OneBotv11Core {
       this[data?.post_type](data)
     } catch (error) {
       /** 处理错误打印日志 */
-      logger.error('[OneBotv11]事件处理错误', error)
-      logger.mark('[OneBotv11]事件处理错误', data)
+      logger.error('[onebot]事件处理错误', error)
+      logger.mark('[onebot]事件处理错误', data)
     }
   }
 
@@ -54,14 +55,13 @@ class OneBotv11Core {
         common.debug('Lain-plugin', `[OneBotv11] QQ ${this.id} 收到心跳：${JSON.stringify(data.status, null, 2)}`)
         break
       default:
-        logger.error(`[OneBotv11][未知事件] ${JSON.stringify(data)}`)
+        logger.error(`[onebot][未知事件] ${JSON.stringify(data)}`)
         break
     }
   }
 
   /** 消息事件 */
   async message (data) {
-    /** 转置消息后给喵崽 */
     await Bot.emit('message', await this.ICQQEvent(data))
   }
 
@@ -70,7 +70,7 @@ class OneBotv11Core {
     data.post_type = 'message'
     /** 屏蔽由喵崽处理过后发送后的消息 */
     await common.sleep(1500)
-    if (await redis.get(`OneBotv11:${this.id}:${data.message_id}`)) return
+    if (await redis.get(`OneBotV11:${this.id}:${data.message_id}`)) return
     /** 转置消息后给喵崽 */
     await Bot.emit('message', await this.ICQQEvent(data))
   }
@@ -92,19 +92,9 @@ class OneBotv11Core {
       }
     })().catch(common.error)
     switch (data.notice_type) {
-      case 'group_msg_emoji_like':
+      case "group_recall":
+        data.sub_type = 'recall'
         data.notice_type = 'group'
-        data.sub_type = "msg_emoji_like"
-        common.info(this.id, `群消息回应：[${data.group_id}]${data.user_id} 对消息 ${data.message_id} 点了 ${data.likes[0].count} 个 <${faceMap[Number(data.likes[0].emoji_id)]}>`)
-        break
-      case 'essence':
-        data.notice_type = 'group'
-        data.set = data.sub_type === 'add'
-        data.sub_type = "essence"
-        data.user_id = data.user_id || data.sender_id || data.self_id
-        common.info(this.id, `群精华设置：[${data.group_id}]${data.user_id} 的消息 ${data.message_id} 被设为精华`)
-        break
-      case 'group_recall':
         try {
           let gl = Bot[this.id].gl.get(data.group_id)
           data = { ...data, ...gl }
@@ -114,12 +104,11 @@ class OneBotv11Core {
         } else {
           common.info(this.id, `群消息撤回：[${data.group_id}]${data.operator_id} 撤回 ${data.user_id}的消息 ${data.message_id} `)
         }
-        break
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       case 'group_increase': {
         data.notice_type = 'group'
         let subType = data.sub_type
         data.sub_type = 'increase'
-        // data.user_id = data.target_id
         if (this.id === data.user_id) {
           common.info(this.id, `机器人加入群聊：[${data.group_id}}]`)
         } else {
@@ -133,15 +122,19 @@ class OneBotv11Core {
             }
           }
         }
-        break
-        // return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
       case 'group_decrease': {
+        switch (data.sub_type) {
+          case 'leave': {
+            data.operator_id = data.user_id
+            break
+          }
+        }
         data.notice_type = 'group'
         data.sub_type = 'decrease'
-        // data.user_id = data.target_id
         if (this.id === data.user_id) {
-          common.info(this.id, data.operator_id != data.user_id
+          common.info(this.id, (data.operator_id === data.user_id)
             ? `机器人被[${data.operator_id}]踢出群聊：[${data.group_id}}]`
             : `机器人退出群聊：[${data.group_id}}]`)
           // 移除该群的信息
@@ -149,21 +142,19 @@ class OneBotv11Core {
           Bot[this.id].gl.delete(data.group_id)
           Bot[this.id].gml.delete(data.group_id)
         } else {
-          common.info(this.id, data.operator_id != data.user_id
+          common.info(this.id, (data.operator_id === data.user_id)
             ? `成员[${data.user_id}]被[${data.operator_id}]踢出群聊：[${data.group_id}}]`
             : `成员[${data.user_id}]退出群聊[${data.group_id}}]`)
         }
-        break
-        // return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
       case 'group_admin': {
         data.notice_type = 'group'
         data.set = data.sub_type === 'set'
         data.sub_type = 'admin'
-        // data.user_id = data.target_id
         if (this.id === data.user_id) {
           let gml = await Bot[this.id].gml.get(data.group_id)
-          gml[this.id] = { ...gml[this.id] }
+          gml[this.id] = { ...gml.get(this.id) }
           if (data.set) {
             gml[this.id].role = 'admin'
             common.info(this.id, `机器人[${this.id}]在群[${data.group_id}]被设置为管理员`)
@@ -174,18 +165,17 @@ class OneBotv11Core {
           Bot[this.id].gml.set(data.group_id, { ...gml })
         } else {
           let gml = await Bot[this.id].gml.get(data.group_id)
-          gml[data.target_id] = { ...gml[data.target_id] }
+          gml[data.user_id] = { ...gml.get(data.user_id) }
           if (data.set) {
-            gml[data.target_id].role = 'admin'
-            common.info(this.id, `成员[${data.target_id}]在群[${data.group_id}]被设置为管理员`)
+            gml[data.user_id].role = 'admin'
+            common.info(this.id, `成员[${data.user_id}]在群[${data.group_id}]被设置为管理员`)
           } else {
-            gml[data.target_id].role = 'member'
-            common.info(this.id, `成员[${data.target_id}]在群[${data.group_id}]被取消管理员`)
+            gml[data.user_id].role = 'member'
+            common.info(this.id, `成员[${data.user_id}]在群[${data.group_id}]被取消管理员`)
           }
           Bot[this.id].gml.set(data.group_id, { ...gml })
         }
-        break
-        // return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
       case 'group_ban': {
         data.notice_type = 'group'
@@ -197,27 +187,36 @@ class OneBotv11Core {
         }
         if (this.id === data.user_id) {
           common.info(this.id, data.duration === 0
-            ? `机器人[${this.id}]在群[${data.group_id}]被解除禁言`
-            : `机器人[${this.id}]在群[${data.group_id}]被禁言${data.duration}秒`)
-        } else if (data.user_id === 0) {
-          common.info(this.id, data.duration === 0
-            ? `群[${data.group_id}]被[${data.operator_id}]解除了全体禁言`
-            : `群[${data.group_id}]被[${data.operator_id}]开启了全体禁言`)
+            ? `机器人[${this.id}]在群[${data.group_id}]被[${data.operator_id}]解除禁言`
+            : `机器人[${this.id}]在群[${data.group_id}]被[${data.operator_id}]禁言${data.duration}秒`)
         } else {
           common.info(this.id, data.duration === 0
-            ? `成员[${data.user_id}]在群[${data.group_id}]被解除禁言`
-            : `成员[${data.user_id}]在群[${data.group_id}]被禁言${data.duration}秒`)
+            ? `成员[${data.user_id}]在群[${data.group_id}]被[${data.operator_id}]解除禁言`
+            : `成员[${data.user_id}]在群[${data.group_id}]被[${data.operator_id}]禁言${data.duration}秒`)
         }
         // 异步加载或刷新该群的群成员列表以更新禁言时长
         this.loadGroupMemberList(data.group_id)
-        break
-        //return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
+      case 'poke':
+        if (!data.group_id) {
+          common.info(this.id, `好友[${data.user_id}]戳了戳[${data.target_id}]`)
+          data.notice_type = 'friend'
+          data.operator_id = data.user_id
+          return await Bot.emit('notice.friend', await this.ICQQEvent(data))
+        } else {
+          common.info(this.id, `群[${data.group_id}]成员[${data.user_id}]戳了戳[${data.target_id}]`)
+          data.notice_type = 'group'
+          data.operator_id = data.user_id
+          data.user_id = data.target_id
+          return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        }
       case 'notify':
         switch (data.sub_type) {
           case 'poke': {
-            let action = data.poke_detail?.action ?? data.raw_info[2]?.txt ?? (data.raw_info[1]?.type == 'img' ? '特效' : null) ?? '戳了戳'
-            let suffix = data.poke_detail?.suffix ?? data.raw_info[4]?.txt ?? data.raw_info[3]?.txt ?? ''
+            common.info(data)
+            let action = data.poke_detail?.action || '戳了戳'
+            let suffix = data.poke_detail?.suffix || ''
             common.info(this.id, `[${data.user_id}]${action}[${data.target_id}]${suffix}`)
             break
           }
@@ -226,7 +225,7 @@ class OneBotv11Core {
             let gml = Bot[this.id].gml.get(data.group_id)
             let user = gml.get(data.user_id)
             user.title = data.title
-            gml.set(data.user_id, user)
+            gml[data.user_id] = user
             Bot[this.id].gml.set(data.group_id, gml)
             break
           }
@@ -236,25 +235,23 @@ class OneBotv11Core {
         // if (time - pokeCD < 1500) return false
         // pokeCD = time
         break
-      case 'friend_add':
-        // 暂未实现
+      case 'friend_add':{
+        common.info(this.id, `好友请求[${data.user_id}]`)
         break
+      }
       case 'essence': {
         // todo
         common.info(this.id, `群[${data.group_id}]成员[${data.sender_id}]的消息[${data.message_id}]被[${data.operator_id}]${data.sub_type === 'add' ? '设为' : '移除'}精华`)
         break
       }
       case 'group_card': {
-        data.notice_type = 'group'
-        data.sub_type = 'card'
         common.info(this.id, `群[${data.group_id}]成员[${data.user_id}]群名片变成为${data.card_new}`)
         let gml = Bot[this.id].gml.get(data.group_id)
         let user = gml.get(data.user_id)
         user.card = data.card_new
-        gml.set(data.user_id, user)
+        gml[data.user_id] = user
         Bot[this.id].gml.set(data.group_id, gml)
-        break
-        // return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.ICQQEvent(data))
       }
       case 'friend_recall':
         data.sub_type = 'recall'
@@ -263,16 +260,8 @@ class OneBotv11Core {
           let fl = Bot[this.id].fl.get(data.user_id)
           data = { ...data, ...fl }
         } catch { }
-
-        common.info(this.id, `好友消息撤回：[${data.remark || data.nickname}(${data.user_id})] ${data.message_id}`)
-        break
-        // return await Bot.emit('notice.friend', await this.ICQQEvent(data))
-      case 'group_upload': {
-        data.notice_type = 'group'
-        data.sub_type = 'upload'
-        common.info(this.id, `群[${data.group_id}]成员[${data.user_id}]上传了文件`)
-        break
-      }
+        common.info(this.id, `好友消息撤回：[(${data.user_id})] ${data.message_id}`)
+        return await Bot.emit('notice.friend', await this.ICQQEvent(data))
       default:
     }
     return await Bot.emit('notice', await this.ICQQEvent(data))
@@ -295,7 +284,7 @@ class OneBotv11Core {
           common.info(this.id, `[${data.user_id}]申请入群[${data.group_id}]: ${data.tips}`)
         } else {
           // invite
-          common.info(this.id, `[${data.user_id}]邀请机器人入群[${data.group_id}]: ${data.tips || '未附言'}`)
+          common.info(this.id, `[${data.user_id}]邀请机器人入群[${data.group_id}]: ${data.tips}`)
         }
         break
       }
@@ -320,7 +309,7 @@ class OneBotv11Core {
           common.info(this.id, `[${data.user_id}]申请入群[${data.group_id}]: ${data.tips}`)
         } else {
           // invite
-          common.info(this.id, `[${data.user_id}]邀请机器人入群[${data.group_id}]: ${data.tips || '未附言'}`)
+          common.info(this.id, `[${data.user_id}]邀请机器人入群[${data.group_id}]: ${data.tips}`)
         }
         break
       }
@@ -349,7 +338,6 @@ class OneBotv11Core {
       tl: new Map(),
       gml: new Map(),
       guilds: new Map(),
-      recallMsgs: new Map(),
       adapter: 'OneBotv11',
       uin: this.id,
       tiny_id: String(this.id),
@@ -359,13 +347,16 @@ class OneBotv11Core {
       pickUser: (user_id) => this.pickFriend(Number(user_id)),
       pickFriend: (user_id) => this.pickFriend(Number(user_id)),
       pickGroup: (group_id) => this.pickGroup(Number(group_id)),
+      setAvatar: (file) => this.set_qq_avatar(file),
+      setNickname: (nickname) => this.set_qq_profile(nickname),
       setEssenceMessage: async (msg_id) => await this.setEssenceMessage(msg_id),
       sendPrivateMsg: async (user_id, msg) => await this.sendFriendMsg(Number(user_id), msg),
       getGroupMemberInfo: async (group_id, user_id, no_cache) => await this.getGroupMemberInfo(Number(group_id), Number(user_id), no_cache),
       removeEssenceMessage: async (msg_id) => await this.removeEssenceMessage(msg_id),
       makeForwardMsg: async (message) => await this.makeForwardMsg(message),
-      getMsg: (msg_id) => this.getMSG(msg_id),
-      setMsgEmojiLike: (msg_id, emoji_id) => this.setMsgEmojiLike(msg_id, emoji_id),
+      getSystemMsg: async (file) => await this.get_group_system_msg(file),
+      setOnlineStatus: async (status, ext_status, battery_status) => await this.set_online_status(status, ext_status, battery_status),
+      getMsg: (msg_id) => '',
       quit: (group_id) => this.quit(group_id),
       getFriendMap: () => Bot[this.id].fl,
       getGroupList: () => Bot[this.id].gl,
@@ -376,12 +367,8 @@ class OneBotv11Core {
       _loadGroupMemberList: this.loadGroupMemberList,
       _loadFriendList: this.loadFriendList,
       _loadAll: this.LoadAll,
-      readMsg: async () => common.recvMsg(this.id, 'OneBotv11', true),
-      MsgTotal: async (type) => common.MsgTotal(this.id, 'OneBotv11', type, true),
-      setAvatar: async (imgPath) => await this.setAvatar(String(imgPath)),
-      setNickname: async (name) => await this.setQQProfile(name),
-      setGender: async (gender) => await this.setQQProfile({sex: gender}),
-      setSignature: async (signature) => await this.setQQProfile({personal_note: signature}),
+      readMsg: async () => common.recvMsg(this.id, 'OneBotV11', true),
+      MsgTotal: async (type) => common.MsgTotal(this.id, 'OneBotV11', type, true),
       api: new Proxy(api, {
         get: (target, prop) => {
           try {
@@ -400,12 +387,16 @@ class OneBotv11Core {
     const version_info = await api.SendApi(this.id, 'get_version_info', {})
     /** 获取版本信息 */
     this.version = version_info
+    /** QQ登录协议版本 */
+    this.QQVersion = version_info.nt_protocol
+    const apk = version_info.nt_protocol//.split('|')
 
     Bot[this.id].stat = { start_time: Date.now() / 1000, recv_msg_cnt: 0 }
+    //Bot[this.id].apk = { display: apk[0].trim(), version: apk[1].trim() }
     Bot[this.id].version = { id: 'QQ', name: version_info.app_name, version: version_info.app_version }
 
     /** 重启 */
-    await common.init('Lain:restart:OneBotv11')
+    await common.init('Lain:restart:OneBotV11')
     /** 保存uin */
     if (!Bot.adapter.includes(this.id)) Bot.adapter.push(this.id)
     /** 加载缓存资源 */
@@ -434,60 +425,11 @@ class OneBotv11Core {
       _this.loadFriendList()
     ])
 
-    /** 获取bkn */
-    try {
-      let { cookies } = await api.get_cookies(this.id, "qun.qq.com")
-      if (cookies) {
-        let match = cookies.match(/skey=([^;]+)/)
-        if (match) {
-          let skey = match[1]
-          let n = 5381
-          for (let e = skey || '', r = 0, o = e.length; r < o; ++r) {
-            n += (n << 5) + e.charAt(r).charCodeAt(0)
-          }
-          Bot[this.id].bkn = 2147483647 & n
-        }
-      }
-    } catch (err) {
-      common.warn(this.id, `OneBotv11获取bkn失败：${error}`)
-    }
-
-    /** 获取cookies */
     Bot[this.id].cookies = {}
-    let domains = ['aq.qq.com', 'buluo.qq.com', 'connect.qq.com', 'docs.qq.com', 'game.qq.com', 'gamecenter.qq.com', 'haoma.qq.com', 'id.qq.com', 'kg.qq.com', 'mail.qq.com', 'mma.qq.com', 'office.qq.com', 'openmobile.qq.com', 'qqweb.qq.com', 'qun.qq.com', 'qzone.qq.com', 'ti.qq.com', 'v.qq.com', 'vip.qq.com', 'y.qq.com', '']
-    for (let domain of domains) {
-      api.get_cookies(this.id, domain).then(ck => {
-        ck = ck?.cookies
-        if (ck) {
-          try {
-            // 适配椰奶逆天的ck转JSON方法
-            ck = ck.trim().replace(/\w+=;/g, '').replace(/\w+=$/g, '')
-          } catch (err) { }
-        }
-        Bot[this.id].cookies[domain] = ck
-      }).catch(error => {
-        common.debug(this.id, `${domain} 获取cookie失败：${error}`)
-      })
-    }
 
-    const log = `OneBotv11加载资源成功：加载了${Bot[this.id].fl.size}个好友，${Bot[this.id].gl.size}个群。`
+    const log = `onebot加载资源成功：加载了${Bot[this.id].fl.size}个好友，${Bot[this.id].gl.size}个群。`
     common.info(this.id, log)
     return log
-  }
-
-/** 设置个人资料 */
-  async setQQProfile ({nickname = this.nickname, personal_note, sex} = {}) {
-    common.mark("参数：", nickname, personal_note, sex)
-    return await api.set_qq_profile(this.id, nickname, personal_note, sex)
-  }
-
-  /** 设置头像 */
-  async setAvatar (imgPath, groupId) {
-    if (groupId) {
-      return await api.set_group_portrait(this.id, groupId, imgPath)
-    } else {
-      return await api.set_qq_avatar(this.id, imgPath)
-    }
   }
 
   /** 群列表 */
@@ -496,7 +438,7 @@ class OneBotv11Core {
     for (let retries = 0; retries < 5; retries++) {
       groupList = await api.get_group_list(id)
       if (!(groupList && Array.isArray(groupList))) {
-        common.error(this.id, `OneBotv11群列表获取失败，正在重试：${retries + 1}`)
+        common.error(this.id, `OneBotV11群列表获取失败，正在重试：${retries + 1}`)
       }
       await common.sleep(50)
     }
@@ -520,7 +462,6 @@ class OneBotv11Core {
       let gml = new Map()
       let memberList = await api.get_group_member_list(id, groupId)
       for (const user of memberList) {
-        user.card = user.card
         user.uin = this.id
         gml.set(user.user_id, user)
       }
@@ -536,19 +477,19 @@ class OneBotv11Core {
     for (let retries = 0; retries < 5; retries++) {
       friendList = await api.get_friend_list(id)
       if (!(friendList && Array.isArray(friendList))) {
-        common.error(this.id, `OneBotv11好友列表获取失败，正在重试：${retries + 1}`)
+        common.error(this.id, `OneBotV11好友列表获取失败，正在重试：${retries + 1}`)
       }
       await common.sleep(50)
     }
 
     /** 好友列表获取失败 */
     if (!friendList || !(typeof friendList === 'object')) {
-      common.error(this.id, 'OneBotv11好友列表获取失败次数过多，已停止重试')
+      common.error(this.id, 'OneBotV11好友列表获取失败次数过多，已停止重试')
     }
 
     if (friendList && typeof friendList === 'object') {
       for (let i of friendList) {
-        i.nickname = i.nickname || i.user_displayname || i.remark
+        i.nickname = i.user_remark || i.user_displayname || i.user_name
         i.uin = this.id
         /** 给锅巴用 */
         Bot.fl.set(i.user_id, i)
@@ -562,8 +503,8 @@ class OneBotv11Core {
   /** 群对象 */
   pickGroup (group_id) {
     const name = Bot[this.id].gl.get(group_id)?.group_name || group_id
-    const is_admin = (Bot[this.id].gml.get(group_id)?.[this.id]?.role || Bot[this.id].gml.get(group_id)?.get(this.id)?.role) === 'admin'
-    const is_owner = (Bot[this.id].gml.get(group_id)?.[this.id]?.role || Bot[this.id].gml.get(group_id)?.get(this.id)?.role) === 'owner'
+    const is_admin = Bot[this.id].gml.get(group_id)?.get(this.id)?.role === 'admin'
+    const is_owner = Bot[this.id].gml.get(group_id)?.get(this.id)?.role === 'owner'
     return {
       name,
       is_admin: is_owner || is_admin,
@@ -587,9 +528,9 @@ class OneBotv11Core {
       /** 设置管理 */
       setAdmin: async (qq, type) => await api.set_group_admin(this.id, group_id, qq, type),
       /** 踢 */
-      kickMember: async (qq, reject_add_request = false) => await api.set_group_kick(this.id, group_id, qq, reject_add_request),
+      kickMember: async (qq, reject_add_request = false) => { await api.set_group_kick(this.id, group_id, qq, reject_add_request); return true },
       /** 头衔 **/
-      setTitle: async (qq, title, duration) => await api.set_group_special_title(this.id, group_id, qq, title),
+      setTitle: async (qq, title, duration) => { await api.set_group_special_title(this.id, group_id, qq, title); return true },
       /** 修改群名片 **/
       setCard: async (qq, card) => await api.set_group_card(this.id, group_id, qq, card),
       pickMember: (id) => this.pickMember(group_id, id),
@@ -606,9 +547,13 @@ class OneBotv11Core {
       /** 音乐分享 */
       shareMusic: async (platform, id) => await this.shareMusic(group_id, platform, id),
       /** 获取文件下载地址 */
-      getFileUrl: async (fid) => await this.getFileUrl(fid),
+      getFileUrl: async (file_id) => await this.getFileUrl(file_id),
       /** 设置群头像 */
-      setAvatar: async (imgPath) => await this.setAvatar(String(imgPath), group_id),
+      setAvatar: async (file) => await this.set_group_portrait(group_id , file),
+      /** 发群公告 */
+      setAnnounce: async (msg) => await this.send_group_notice(group_id , msg),
+      /** 获取群公告 */
+      getAnnouncelist: async (group_id) => await this.get_group_notice(group_id),
       /**
        * 获取聊天历史记录
        * @param msg_id 起始消息的message_id（默认为0，表示从最后一条发言往前）
@@ -638,14 +583,15 @@ class OneBotv11Core {
   /** 好友对象 */
   pickFriend (user_id) {
     return {
-      thumbUp: async (times) => await this.thumbUp(user_id, times),
       sendMsg: async (msg) => await this.sendFriendMsg(user_id, msg, false),
       recallMsg: async (msg_id) => await this.recallMsg(msg_id),
       makeForwardMsg: async (message) => await this.makeForwardMsg(message),
       getAvatarUrl: (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${user_id}`,
       sendFile: async (filePath) => await this.upload_private_file(user_id, filePath),
       /** 获取文件下载地址 */
-      getFileUrl: async (fid) => await this.getFileUrl(fid),
+      getFileUrl: async (file_id) => await this.getFileUrl(file_id),
+      delete: async (id) => await this.delete_friend(id),
+      
       /**
        * 获取私聊聊天记录
        * @param msg_id 起始消息的message_id（默认为0，表示从最后一条发言往前）
@@ -655,7 +601,7 @@ class OneBotv11Core {
        */
       getChatHistory: async (msg_id, num, reply) => {
         msg_id = Number(msg_id)
-        let { messages } = await api.get_history_msg(this.id, 'private', user_id, null, num, msg_id)
+        let { messages } = await api.get_friend_msg_history(this.id, user_id, num, msg_id)
         messages = messages.map(async m => {
           let result = await this.getMessage(m.message, null, reply)
           m = Object.assign(m, result)
@@ -664,16 +610,6 @@ class OneBotv11Core {
         return Promise.all(messages)
       }
     }
-  }
-
-   /**
-   * 好友点赞
-   * @param {number} user_id - 点赞用户
-   * @param {number} times - 点赞次数
-   * @return {Promise<void>} - 点赞结果
-   */
-  async thumbUp (user_id, times) {
-    return await api.send_like(this.id, user_id, times)
   }
 
   /** 群员对象 */
@@ -716,29 +652,82 @@ class OneBotv11Core {
     }
   }
 
+  /** 设置头像 */
+  async set_qq_avatar (file) {
+    return await api.set_qq_avatar(this.id, file)
+  }
+  
+  /** 设置群头像 */
+  async set_group_portrait (group_id ,file) {
+    return await api.set_group_portrait (this.id, group_id ,file)
+  }
+  
+  /** 设置名称 */
+  async set_qq_profile(nickname) {
+    return await api.set_qq_profile (this.id, nickname)
+  }
+
+  /** 发群公告 */
+  async send_group_notice(group_id , file) {
+    return await api.send_group_notice (this.id, group_id , file)
+  }
+
+  /** 获取群公告  */
+  async get_group_notice(group_id , file) {
+    return await api.get_group_notice (this.id, group_id)
+  }
+
+  /** 获取群系统消息 */
+  async get_group_system_msg (id) {
+    let data = await api.get_group_system_msg(this.id)
+    return data?.join_requests || data
+  }
+  /** 删除好友 */
+  async delete_friend (user_id) {
+    return await api.delete_friend (this.id, user_id)
+  }
+
+  /** 设置在线状态 */
+  async set_online_status (status, ext_status, battery_status) {
+    ext_status = ext_status || '0'
+    battery_status = battery_status || '0'
+    return await api.set_online_status (this.id, status, ext_status, battery_status)
+  }
+
   /** 上传群文件 */
-  async upload_group_file (group_id, filePath) {
-    if (!fs.existsSync(filePath)) return true
-    /** 先传到shamrock... */
-    const base64 = 'base64://' + fs.readFileSync(filePath).toString('base64')
-    const { file } = await api.download_file(this.id, base64)
-    const name = path.basename(filePath) || Date.now() + path.extname(filePath)
+  async upload_group_file (group_id, file) {
+    
+    file = await Bot.FormatFile(file)
+    if (!file?.match(/^file:\/\//)) {
+      file = await Bot.FileToPath(file)
+      file = await Bot.FormatFile(file)
+    }
+    file = file.replace(/^file:\/\//, '')
+    const name = path.basename(file) || Date.now() + path.extname(file)
+    //file = 'base64://' + await Bot.Base64(file)
     return await api.upload_group_file(this.id, group_id, file, name)
   }
 
   /** 上传好友文件 */
-  async upload_private_file (user_id, filePath) {
-    if (!fs.existsSync(filePath)) return true
-    /** 先传到shamrock... */
-    const base64 = 'base64://' + fs.readFileSync(filePath).toString('base64')
-    const { file } = await api.download_file(this.id, base64)
-    const name = path.basename(filePath) || Date.now() + path.extname(filePath)
+  async upload_private_file (user_id, file) {
+    file = await Bot.FormatFile(file)
+    if (!file.match(/^file:\/\//)) {
+      file = await Bot.FileToPath(file)
+      file = await Bot.FormatFile(file)
+    }
+    file = file.replace(/^file:\/\//, '')
+    const name = path.basename(file) || Date.now() + path.extname(file)
+    //file = 'base64://' + await Bot.Base64(file)
     return await api.upload_private_file(this.id, user_id, file, name)
   }
 
   /** 获取文件下载链接 */
-  async getFileUrl () {
-    return logger.warn('暂未实现，请先使用 [e.file]')
+  async getFileUrl (file_id) {
+    let file = await api.get_file(this.id, file_id)
+    file = file?.base64 ? `base64://${file?.base64}` : file.file
+    const { url } = await Bot.FileToUrl(file, 'json')
+    logger.info(url)
+    return url
   }
 
   /** 音乐分享 */
@@ -752,13 +741,13 @@ class OneBotv11Core {
   /** 设置精华 */
   async setEssenceMessage (msg_id) {
     let res = await api.set_essence_msg(this.id, msg_id)
-    return res?.result?.errorCode === 0 ? '加精成功' : res?.result?.wording
+    return res?.message === '成功' ? '加精成功' : res?.message
   }
 
   /** 移除群精华消息 **/
   async removeEssenceMessage (msg_id) {
     let res = await api.delete_essence_msg(this.id, msg_id)
-    return res?.result?.errorCode  === 0 ? '移精成功' : res?.result?.wording
+    return res?.message === '成功' ? '加精成功' : res?.message
   }
 
   /** 获取群成员信息 */
@@ -767,10 +756,9 @@ class OneBotv11Core {
     if (user_id == '88888' || user_id == 'stdin') user_id = this.id
     try {
       let member = await api.get_group_member_info(this.id, group_id, user_id, refresh)
-      member.card = member.nickname
       return member
     } catch {
-      return { card: 'OneBotv11', nickname: 'OneBotv11' }
+      return { card: 'OneBotV11', nickname: 'OneBotV11' }
     }
   }
 
@@ -800,19 +788,16 @@ class OneBotv11Core {
         }
       } else {
         if (!data[i]?.message) continue
-        msg.push(data[i].message)
+        msg.push(data[i])
       }
     }
 
     if (msg.length) {
       for (let i of msg) {
         try {
-          const { message: content } = await this.getOneBotv11Core(i)
-          if (content[0].type === 'node') {
-            makeForwardMsg.message.push(...content)
-          } else {
-            makeForwardMsg.message.push({ type: 'node', data: {type: 'node', data: { name: this.nickname || 'OneBotv11', uin: String(this.id), content }}})
-          }
+          const { message: content } = await this.getOneBotV11(i.message)
+
+          makeForwardMsg.message.push({ type: 'node', data: { type: 'node', data: { name: this.nickname || data[0].nickname, uin: String(this.id || data[0].user_id), content } } })
         } catch (err) {
           common.error(this.id, err)
         }
@@ -821,10 +806,9 @@ class OneBotv11Core {
     return makeForwardMsg
   }
 
+
   /** 撤回消息 */
   async recallMsg (msg_id) {
-    // 把已撤回的MSGID存起来，椰奶校验撤回成功与否要用到
-    Bot[this.id].recallMsgs.set(msg_id, true)
     return await api.delete_msg(this.id, msg_id)
   }
 
@@ -845,6 +829,7 @@ class OneBotv11Core {
       const { message, ToString, raw_message, log_message, source, file } = await this.getMessage(data.message, group_id)
 
       /** 通用数据 */
+      e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
       e.message = message
       e.raw_message = raw_message
       e.log_message = log_message
@@ -861,51 +846,34 @@ class OneBotv11Core {
         } catch {
           group_name = group_id
         }
-        e.log_message && common.info(this.id, `<群:${group_name || group_id}><用户:${sender?.nickname || sender?.card}(${user_id})> -> ${e.log_message}`)
+        e.log_message && common.info(this.id, `<群:${group_name || group_id}><用户:${sender?.card || sender?.nickname}(${user_id})> -> ${e.log_message}`)
         /** 手动构建member */
         e.member = {
-          info: {
-            group_id,
-            user_id,
-            nickname: sender?.card,
-            last_sent_time: data?.time
-          },
-          card: sender?.card,
-          nickname: sender?.nickname,
-          group_id,
+          ...this.pickMember(group_id, user_id),
           is_admin: sender?.role === 'admin' || false,
           is_owner: sender?.role === 'owner' || false,
-          /** 获取头像 */
-          getAvatarUrl: (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${user_id}`,
           /** 禁言 */
           mute: async (time) => await api.set_group_ban(this.id, group_id, user_id, time)
         }
         e.group = { ...this.pickGroup(group_id) }
       } else {
         /** 私聊消息 */
-        e.log_message && common.info(this.id, `<好友:${sender?.nickname || sender?.card}(${user_id})> -> ${e.log_message}`)
+        e.log_message && common.info(this.id, `<好友:${sender?.card || sender?.nickname}(${user_id})> -> ${e.log_message}`)
         e.friend = { ...this.pickFriend(user_id) }
       }
     }
     /** 通知事件 */
     const noticePostType = async function () {
       if (e.sub_type === 'poke') {
-        e.action = e.poke_detail?.action ?? e.raw_info[2]?.txt ?? (e.raw_info[1]?.type == 'img' ? '特效' : null) ?? '戳了戳'
-        e.suffix = e.poke_detail?.suffix ?? e.raw_info[4]?.txt ?? e.raw_info[3]?.txt ?? ''
-        e.raw_message = `${e.user_id} ${e.action} ${e.target_id} ${e.suffix}`
+        e.action = e.poke_detail?.action
+        e.raw_message = `${e.operator_id} ${e.action} ${e.user_id}`
       }
 
       if (e.group_id) {
         e.notice_type = 'group'
         e.group = { ...this.pickGroup(group_id) }
-        if (e.user_id) {
-          let fl = await Bot[this.id].api.get_stranger_info(Number(e.user_id))
-          e.member = {
-            ...fl,
-            card: e.group.pickMember(e.user_id)?.card,
-            nickname: fl?.nickname
-          }
-        }
+        e.member = await Bot[this.id].api.get_stranger_info(Number(e.user_id))
+        e.nickname = e.member?.nickname
       } else {
         e.notice_type = 'friend'
         e.friend = { ...this.pickFriend(user_id) }
@@ -968,12 +936,12 @@ class OneBotv11Core {
     /** 快速撤回 */
     e.recall = async () => await api.delete_msg(this.id, message_id)
     /** 快速回复 */
-    e.reply = async (msg, quote) => await this.sendReplyMsg(e, group_id || user_id, msg, quote)
+    e.reply = async (msg, quote) => await this.sendReplyMsg(e, group_id, user_id, msg, quote)
     /** 获取对应用户头像 */
     e.getAvatarUrl = (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${user_id}`
 
     /** 添加适配器标识 */
-    e.adapter = 'OneBotv11'
+    e.adapter = 'OneBotV11'
 
     /** 某些事件需要e.bot，走监听器没有。 */
     e.bot = Bot[this.id]
@@ -1001,12 +969,12 @@ class OneBotv11Core {
       switch (i.type) {
         /** AT 某人 */
         case 'at':
-          message.push({ type: 'at', qq: Number(i.data.qq) || 0})
+          message.push({ type: 'at', qq: Number(i.data.qq) })
           try {
             let qq = i.data.qq
             ToString.push(`{at:${qq}}`)
             let groupMemberList = Bot[this.id].gml.get(group_id)?.get(qq)
-            let at = groupMemberList?.nickname || groupMemberList?.card || qq
+            let at = groupMemberList?.card || groupMemberList?.nickname || qq
             raw_message.push(`@${at}`)
             log_message.push(at == qq ? `@${qq}` : `<@${at}:${qq}>`)
           } catch (err) {
@@ -1026,13 +994,6 @@ class OneBotv11Core {
           raw_message.push(`[${faceMap[Number(i.data.id)] || '动画表情'}]`)
           log_message.push(`<${faceMap[Number(i.data.id)] || `动画表情:${i.data.id}`}>`)
           ToString.push(`{face:${i.data.id}}`)
-          break
-        /** 商城表情 */
-        case 'mface':
-          message.push({ type: 'mface', ...i.data })
-          raw_message.push(`${i.data.summary}` || '商城表情')
-          log_message.push(`<${i.data.summary}>` || `商城表情:${i.data.emoji_id}`)
-          ToString.push(`{mface:${i.data.emoji_id}}`)
           break
         /** 回复 */
         case 'reply':
@@ -1070,13 +1031,11 @@ class OneBotv11Core {
           break
         /** 文件 */
         case 'file':
-          file = { ...i.data, fid: i.data.file_id }
-          message.push({ type: 'file', ...i.data, fid: i.data.file_id })
-          raw_message.push('[文件]')
-          log_message.push(`<视频:${i.data?.url || i.data.file}>`)
-          ToString.push(`{file:${i.data.file_id}}`)
-          /** 存一手，给获取函数 */
-          redis.set(i.data.file_id, JSON.stringify(i.data))
+          file = { ...i.data, name: i.data.file, fid: i.data.id }
+          log_message.push(`<文件:${i.data.file_id}>`)
+          message.push({ type: 'file', ...i.data, text: i.data.file, name: i.data.file, fid: i.data.file_id })
+          log_message.push(`<文件:${i.data?.url || i.data.file}>`)
+          ToString.push(`{file:${i.data.id}}`)
           break
         /** 转发 */
         case 'forward':
@@ -1087,10 +1046,11 @@ class OneBotv11Core {
           break
         /** JSON 消息 */
         case 'json':
-          message.push({ type: 'json', ...i.data })
+          //i.data.data = i.data.data.replaceAll("\\", "")
+          message.push({ type: 'json', ...i.data})
           raw_message.push('[json消息]')
-          log_message.push(`<json消息:${i.data.data}>`)
-          ToString.push(i.data.data)
+          log_message.push(`<json消息:${i.data.data.replaceAll("\\", "")}>`)
+          ToString.push(i.data.data.replaceAll("\\", "")) 
           break
         /** XML消息 */
         case 'xml':
@@ -1124,14 +1084,14 @@ class OneBotv11Core {
         case 'dice':
           message.push({ type: 'dice', ...i.data })
           raw_message.push('[骰子]')
-          log_message.push(`<骰子:${i.data.result}>`)
+          log_message.push(`<骰子:${i.data.id}>`)
           ToString.push(`{dice:${i.data}}`)
           break
         /** 剪刀石头布 (NTQQ废弃) */
         case 'rps':
           message.push({ type: 'rps', ...i.data })
           raw_message.push('[剪刀石头布]')
-          log_message.push(`<剪刀石头布:${i.data.result}>`)
+          log_message.push(`<剪刀石头布:${i.data.id}>`)
           ToString.push(`{rps:${i.data}}`)
           break
         /** 戳一戳 */
@@ -1207,63 +1167,6 @@ class OneBotv11Core {
   }
 
   /**
-   * 回应指定消息
-   * @param {number} msg_id - 消息id
-   * @param {string} emoji_id - 表情id
-   * @return {array|false} -
-   */
-  async setMsgEmojiLike (msg_id, emoji_id) {
-    if (!msg_id || !emoji_id) return false
-    return await api.set_msg_emoji_like(this.id, msg_id, emoji_id)
-}
-
-  /**
-   * 获取指定消息
-   * @param {number} msg_id
-   * @return {array|false} -
-   */
-async getMSG (msg_id) {
-    if (!msg_id) return false
-    // 查询是否已经撤回过，撤回过的默认不予读取
-    if (Bot[this.id].recallMsgs.get(msg_id)) {
-        Bot[this.id].recallMsgs = new Map()
-        return false
-    }
-    let source
-    try {
-      let retryCount = 0
-
-      while (retryCount < 2) {
-        source = await api.get_msg(this.id, msg_id)
-        if (typeof source === 'string') {
-          common.error(this.id, `获取引用消息内容失败，正在重试：第 ${retryCount} 次`)
-          retryCount++
-        } else {
-          break
-        }
-      }
-
-      if (typeof source === 'string') {
-        common.error(this.id, '获取引用消息内容失败，重试次数上限，已终止')
-        return false
-      }
-      common.debug('', source)
-
-      source = {
-        ...source,
-        time: source.time,
-        seq: source.message_id,
-        user_id: source.sender.user_id,
-        message: source.message
-      }
-      return source
-    } catch (error) {
-      logger.error(error)
-      return false
-    }
-}
-
-  /**
    * 获取被引用的消息
    * @param {object} i
    * @param {number} group_id
@@ -1298,8 +1201,8 @@ async getMSG (msg_id) {
 
       source = {
         ...source,
-        time: source.time,
-        seq: Number(source.message_id || msg_id),
+        time: source.message_id,
+        seq: source.message_id,
         user_id: source.sender.user_id,
         message: raw_message,
         raw_message
@@ -1315,20 +1218,21 @@ async getMSG (msg_id) {
   /**
  * 回被动消息
  * @param {object} e - 接收的e - 喵崽格式
- * @param {number} id - 目标QQ
+ * @param {number} group_id
+ * @param {number} user_id
  * @param {string|object|array} msg - 消息内容
  * @param {boolean} quote - 是否引用回复
  */
-  async sendReplyMsg (e, id, msg, quote) {
-    let { message, raw_message, node } = await this.getOneBotv11Core(msg)
+  async sendReplyMsg (e, group_id, user_id, msg, quote) {
+    let { message, raw_message, node } = await this.getOneBotV11(msg)
 
     if (quote) {
       message.unshift({ type: 'reply', data: { id: String(e.message_id) } })
       raw_message = '[回复]' + raw_message
     }
 
-    if (e.isGroup) return await api.send_group_msg(this.id, id, message, raw_message, node)
-    return await api.send_private_msg(this.id, id, message, raw_message, node)
+    if (group_id) return await api.send_group_msg(this.id, group_id, message, raw_message, node)
+    return await api.send_private_msg(this.id, user_id, message, raw_message, node)
   }
 
   /**
@@ -1337,7 +1241,7 @@ async getMSG (msg_id) {
    * @param {string|object|array} msg - 消息内容
    */
   async sendFriendMsg (user_id, msg) {
-    const { message, raw_message, node } = await this.getOneBotv11Core(msg)
+    const { message, raw_message, node } = await this.getOneBotV11(msg)
     return await api.send_private_msg(this.id, user_id, message, raw_message, node)
   }
 
@@ -1347,19 +1251,19 @@ async getMSG (msg_id) {
    * @param {string|object|array} msg - 消息内容
    */
   async sendGroupMsg (group_id, msg) {
-    const { message, raw_message, node } = await this.getOneBotv11Core(msg)
+    const { message, raw_message, node } = await this.getOneBotV11(msg)
     return await api.send_group_msg(this.id, group_id, message, raw_message, node)
   }
 
   /**
-   * 转换message为LagrangeCore格式
+   * 转换message为OneBotV11格式
    * @param {string|Array|object} data - 消息内容
    */
-  async getOneBotv11Core (data) {
+  async getOneBotV11 (data) {
     let node = data?.test || false
     /** 标准化消息内容 */
     data = common.array(data)
-    /** 保存 OneBot message */
+    /** 保存 OneBotV11标准 message */
     let message = []
     /** 打印的日志 */
     let raw_message = []
@@ -1367,15 +1271,15 @@ async getMSG (msg_id) {
     /** chatgpt-plugin */
     if (data?.[0]?.type === 'xml') data = data?.[0].msg
 
-    /** OneBot message */
+    /** 转为OneBotV11标准 message */
     for (let i of data) {
       switch (i.type) {
         case 'at':
-          message.push({ type: 'at', data: { qq: String(i.qq === 0 && i.id ? i.id : i.qq) } })
-          raw_message.push(`<@${i.qq || i.id}>`)
+          message.push({ type: 'at', data: { qq: String(i.qq) } })
+          raw_message.push(`<@${i.qq}>`)
           break
         case 'face':
-          message.push({ type: 'face', data: { id: Number(i.id) } })
+          message.push({ type: 'face', data: { id: i.id + '' } })
           raw_message.push(`<${faceMap[Number(i.id)]}>`)
           break
         case 'text':
@@ -1384,17 +1288,35 @@ async getMSG (msg_id) {
           raw_message.push(i.text)
           break
         case 'file':
+          try {
+            /** 笨比复读! */
+            if (i?.url) i.file = i.url
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
+              raw_message.push(`<文件:base64://...>`)
+            } else {
+              raw_message.push(`<文件:${file}>`)
+            }
+            message.push({ type: 'file', data: { file } })
+          } catch (err) {
+            common.error(this.id, '文件上传失败:', err)
+            message.push({ type: 'text', data: { text: JSON.stringify(err) } })
+            raw_message.push(JSON.stringify(err))
+          }
           break
         case 'record':
           try {
-            let file = await Bot.Base64(i.file, { http: true })
-            /** 非链接需要先上传到手机 */
-            if (!/^http(s)?:\/\//.test(file)) {
-              const data = await api.download_file(this.id, `base64://${file}`)
-              file = `file://${data.file}`
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
+              raw_message.push(`<语音:base64://...>`)
+            } else {
+              raw_message.push(`<语音:${file}>`)
             }
             message.push({ type: 'record', data: { file } })
-            raw_message.push(`<语音:${i.file}>`)
           } catch (err) {
             common.error(this.id, '语音上传失败:', err)
             /** 都报错了还发啥？...我以前写的什么牛马 */
@@ -1407,32 +1329,33 @@ async getMSG (msg_id) {
           try {
             /** 笨比复读! */
             if (i?.url) i.file = i.url
-            /** 视频文件需要先上传到手机 */
-            const { file } = await api.download_file(this.id, `base64://${await Bot.Base64(i.file)}`)
-            message.push({ type: 'video', data: { file: `file://${file}` } })
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
+              raw_message.push(`<视频:base64://...>`)
+            } else {
+              raw_message.push(`<视频:${file}>`)
+            }
+            message.push({ type: 'video', data: { file } })
           } catch (err) {
             common.error(this.id, '视频上传失败:', err)
             message.push({ type: 'text', data: { text: JSON.stringify(err) } })
             raw_message.push(JSON.stringify(err))
           }
-          raw_message.push(`<视频:${i.file}>`)
           break
         case 'image':
           try {
             /** 笨比复读! */
             if (i?.url) i.file = i.url
-            i.file = await Bot.FormatFile(i.file)
-            let file = await Bot.Base64(i.file, { http: true })
-            /** 判断是否为http */
-            if (!/^http(s)?:\/\//.test(file)) {
-              file = `base64://${file}`
+            let file = await Bot.FormatFile(i.file)
+            /** 转换buffer,但愿吧 */
+            if (!/^http(s)?:\/\/|^file:\/\//.test(file)) {
+              file = 'base64://' + await Bot.Base64(file)
               raw_message.push('<图片:base64://...>')
             } else {
               raw_message.push(`<图片:${file}>`)
             }
-            // let file = await Bot.FileToUrl(i.file)
-            // file = file.url
-            // raw_message.push(`<图片:${file}>`)
             message.push({ type: 'image', data: { file } })
           } catch (err) {
             message.push({ type: 'text', data: { text: JSON.stringify(err) } })
@@ -1464,7 +1387,7 @@ async getMSG (msg_id) {
           break
         case 'music':
           message.push({ type: 'music', data: i.data })
-          raw_message.push(`<音乐:${i.data.type},id:${i.data.id}>`)
+          raw_message.push(`<音乐:${i.data?.type},id:${i.data?.id}>`)
           break
         case 'location':
           try {
@@ -1491,12 +1414,8 @@ async getMSG (msg_id) {
           raw_message.push(`<转发消息:${i.id}>`)
           break
         case 'node':
-          node = true
-          message.push({ type: 'node', data: { ...i.data } })
-          raw_message.push(`<转发消息:${ i.data.id || "自造" }>`)
-          break
         default:
-          // 为了兼容更多字段，不再进行序列化，风险是有可能未知字段导致LagrangeCore崩溃
+          // 为了兼容更多字段，不再进行序列化，风险是有可能未知字段导致OneBotV11
           message.push({ type: i.type, data: { ...i.data } })
           raw_message.push(`<${i.type}:${JSON.stringify(i.data)}>`)
           break
@@ -1522,7 +1441,7 @@ async getMSG (msg_id) {
     this.bot.send(log)
 
     /** 等待响应 */
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 1200; i++) {
       const data = lain.echo[echo]
       if (data) {
         delete lain.echo[echo]
@@ -1536,15 +1455,33 @@ async getMSG (msg_id) {
   }
 }
 
-/** OneBotv11的WebSocket服务器实例 */
-const OneBotv11WS = new WebSocketServer({ noServer: true })
+/** OneBotV11eWS is not defined的WebSocket服务器实例 */
+const OneBotV11WS = new WebSocketServer({ noServer: true })
 
 /** 连接 */
-OneBotv11WS.on('connection', async (bot, request) => new OneBotv11Core(bot, request))
+OneBotV11WS.on('connection', async (bot, request) => new OneBotV11(bot, request))
 
 /** 捕获错误 */
-OneBotv11WS.on('error', async error => logger.error(error))
+OneBotV11WS.on('error', async error => logger.error(error))
 
-export default OneBotv11WS
+export default OneBotV11WS
 
 common.info('Lain-plugin', 'OneBotv11适配器加载完成')
+
+
+/* 修改转发 */
+
+if (cfg.bot.skip_login) 
+Bot.makeForwardMsg = async (data) => {
+  let one = new OneBotV11()
+  return await one.makeForwardMsg(data)
+}
+
+
+
+
+
+
+
+
+
