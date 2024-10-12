@@ -166,6 +166,9 @@ Bot.FileToUrl = async function (file, type = 'image') {
   if (type === 'audio') {
     File.mime = 'audio/silk'
     File.type = 'silk'
+  } else if (type === 'json') {
+    File.mime = 'application/json';
+    File.type = 'json';
   } else {
     /** 其他类型 */
     try {

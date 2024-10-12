@@ -36,7 +36,8 @@
     "silk-wasm": "^3.2.2",
     "wechat4u": "^0.7.14",
     "ws": "^8.16.0",
-    "icqq": "0.6.10"
+    "icqq": "0.6.10",
+    "ulid": "^2.3.0"
   },
   "devDependencies": {
     "cz-conventional-changelog": "^3.3.0",

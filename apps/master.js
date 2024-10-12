@@ -1,5 +1,7 @@
 import crypto from 'crypto'
 import Yaml from '../model/YamlHandler.js'
+import { ulid } from "ulid"
+const code = {}
 
 /** 设置主人 */
 let sign = {}
@@ -47,7 +49,8 @@ export class LainMaster extends plugin {
 
     /** 生成验证码 */
     sign[e.user_id] = { user_id, sign: crypto.randomUUID() }
-    logger.mark(`设置主人验证码：${logger.green(sign[e.user_id].sign)}`)
+    code[`${this.e.self_id}:${this.e.user_id}`] = ulid()
+    logger.mark(`${logger.cyan(`[${this.e.user_id}]`)} 设置主人验证码 ${logger.green(code[`${this.e.self_id}:${this.e.user_id}`])}`)
     await e.reply([segment.at(e.user_id), '请输入控制台的验证码'])
     /** 开始上下文 */
     return await this.setContext('SetAdmin')
@@ -93,7 +96,7 @@ export class LainMaster extends plugin {
     /** 结束上下文 */
     this.finish('SetAdmin')
     /** 判断验证码是否正确 */
-    if (this.e.msg.trim() === sign[this.e.user_id]?.sign) {
+    if (this.e.msg?.trim().toUpperCase() === code[`${this.e.self_id}:${this.e.user_id}`]) {
       this.e.reply(this.addmaster(sign[this.e.user_id]?.user_id))
     } else {
       return this.reply([segment.at(this.e.user_id), '验证码错误'])
