@@ -1,6 +1,5 @@
 import crypto from 'crypto'
 import Yaml from '../model/YamlHandler.js'
-import { ulid } from "ulid"
 const code = {}
 
 /** 设置主人 */
@@ -49,7 +48,7 @@ export class LainMaster extends plugin {
 
     /** 生成验证码 */
     sign[e.user_id] = { user_id, sign: crypto.randomUUID() }
-    code[`${this.e.self_id}:${this.e.user_id}`] = ulid()
+    code[`${this.e.self_id}:${this.e.user_id}`] = crypto.randomUUID()
     logger.mark(`${logger.cyan(`[${this.e.user_id}]`)} 设置主人验证码 ${logger.green(code[`${this.e.self_id}:${this.e.user_id}`])}`)
     await e.reply([segment.at(e.user_id), '请输入控制台的验证码'])
     /** 开始上下文 */
