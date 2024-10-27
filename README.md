@@ -27,7 +27,7 @@ git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/La
 ```
 ### ghproxy安装:
 ```
-git clone --depth=1 https://mirror.ghproxy.com/https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
+git clone --depth=1 https://ghp.ci/https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
 ```
 
 ### 2.安装依赖
