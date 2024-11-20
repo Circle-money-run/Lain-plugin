@@ -3,7 +3,7 @@ import path from 'path'
 import { WebSocketServer } from 'ws'
 import common from '../../lib/common/common.js'
 import { faceMap, pokeMap } from '../../model/shamrock/face.js'
-import api from './api.js'
+import api from '../OneBotV11/api.js'
 import cfg from '../../../../lib/config/config.js'
 
 class OneBotV11 {
