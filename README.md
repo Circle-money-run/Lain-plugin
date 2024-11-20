@@ -85,6 +85,14 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 </blockquote></details>
 
+<details><summary>OneBotv11</summary><blockquote>
+ 
+  ```
+  ws://localhost:2955/OneBotv11
+  ```
+
+</blockquote></details>
+
 <details><summary>KOOK</summary><blockquote>
  
  #kook设置+token
