@@ -476,7 +476,7 @@ let api = {
     times = Number(times)
     //times = times > 20 || times > 10 ? times = 20 : times = 10
     const params = { user_id, times }
-    return await this.SendApi(id, 'send_like', user_id, times )
+    return await this.SendApi(id, 'send_like', params)
   },
 
   /**
