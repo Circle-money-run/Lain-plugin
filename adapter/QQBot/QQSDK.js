@@ -1,4 +1,4 @@
-import { Bot as QQBot } from 'qq-group-bot'
+import { Bot as QQBot } from 'qq-official-bot'
 import Cfg from '../../../../lib/config/config.js'
 
 export default class QQSDK {
