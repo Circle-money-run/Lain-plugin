@@ -2,86 +2,53 @@ import express from 'express'
 import fs from 'fs'
 import { createServer } from 'http'
 import Cfg from '../lib/config/config.js'
+import WS from 'ws'
+import OneBot, { OneBotv11WS } from './OneBotv11/index.js'
+import stdin from './stdin/stdin.js'
 import LagrangeCore from './LagrangeCore/index.js'
 import ComWeChat from './WeChat/index.js'
 import shamrock from './shamrock/index.js'
 import LLOneBot from './LLOneBot/index.js'
-import OneBotv11 from './OneBotv11/index.js'
 
 class WebSocket {
   constructor () {
+    this.count = 0
     this.port = Cfg.port
     this.path = {
       '/Shamrock': shamrock,
       '/ComWeChat': ComWeChat,
       '/LagrangeCore': LagrangeCore,
       '/LLOneBot': LLOneBot,
-      '/OneBotv11': OneBotv11
+      '/OneBotv11': OneBotv11WS
     }
   }
 
   start () {
     this.server()
+    this.client()
+    stdin()
   }
 
   async server () {
+    /** 保存监听器返回 */
     lain.echo = new Map()
-    Bot.lain.loginMap = new Map()
+    /** 临时文件 */
     lain.Files = new Map()
+    /** 创建Express应用程序 */
     const app = express()
+    /** 创建HTTP服务器 */
     this.Server = createServer(app)
 
-    // 日志中间件
-    app.use((req, res, next) => {
-      const { method, url } = req
-      const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress
-      logger.info(`[请求日志] ${method} ${url} 来自IP: ${ip}`)
-      next()
-    })
-
-    // 设置静态文件服务
+    /** 设置静态文件服务 */
     app.use('/api/File', express.static(process.cwd() + '/temp/FileToUrl'))
 
-    // GET
-    app.get('/api/File/:token', async (req, res) => {
-      const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress
-      const token = req.params.token
-      const filePath = process.cwd() + '/temp/FileToUrl/' + req.params.token
-      logger.mark('[GET请求] ' + logger.blue(`[${token}] ->[${req.get('host')}] ->[${ip}]`))
-
-      try {
-        const File = lain.Files.get(filePath)
-
-        if (File) {
-          res.setHeader('Content-Type', 'application/octet-stream')
-          res.setHeader('Content-Disposition', 'inline')
-          logger.mark('[发送文件] ' + logger.blue(`[${token}] => [${File.md5}] => [${ip}]`))
-          fs.createReadStream(filePath).pipe(res)
-        } else {
-          res.status(410).json({ status: 'failed', message: '资源过期' })
-          logger.mark('[请求返回] ' + logger.blue(`[${token}] => [文件已过期] => [${ip}]`))
-        }
-      } catch (error) {
-        res.status(500).json({ status: 'failed', message: '哎呀，报错了捏' })
-        logger.mark('[请求返回] ' + logger.blue(`[${token}] => [服务器内部错误] => [${ip}]`))
-        logger.error(error)
-      }
-    })
-
-    // POST
-    app.post('/api/submit', (req, res) => {
-      const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress
-      logger.mark(`[POST请求] ${req.url} 来自IP: ${ip}`)
-      res.json({ message: 'POST请求已接收', ip })
-    })
-
+    /** 将WebSocket服务器实例与HTTP服务器关联 */
     this.Server.on('upgrade', (request, socket, head) => {
       const pathname = request.url
       if (!this.path[pathname]) {
         logger.error(`未知连接，已拒绝连接：${request.url}`)
         return socket.destroy()
       }
-
       this.path[pathname].handleUpgrade(request, socket, head, (socket) => {
         this.path[pathname].emit('connection', socket, request)
       })
@@ -89,6 +56,7 @@ class WebSocket {
 
     this.Server.listen(this.port, async () => this.log())
 
+    /** 捕获错误 */
     this.Server.on('error', async (error) => {
       if (error.code === 'EADDRINUSE') {
         logger.error(`[Lain-plugin] 端口${this.port}已被占用请自行解除`)
@@ -98,11 +66,37 @@ class WebSocket {
     })
   }
 
+  /** 打印启动日志 */
   log () {
     logger.info('Lain-plugin', `HTTP服务器：${logger.blue(`http://localhost:${this.port}`)}`)
+    /** 转为数组对象，循环打印 */
     Object.entries(this.path).forEach(([key, value]) => {
       logger.info('Lain-plugin', `本地 ${key.replace('/', '')} 连接地址：${logger.blue(`ws://localhost:${this.port}${key}`)}`)
     })
+  }
+  async client(ws){
+    let data = Cfg.config['config.Config-Server'].Client
+    if(!data.qq || !data.ws) return false
+    try {
+      ws = new WS(data.ws, { headers: { Authorization: `Bearer ${data.token}` }});
+    } catch (error) {
+      //logger.error(error)
+    }
+    ws.on('open', async () => {
+      const request = { headers: {'x-self-id': data.qq } };
+      new OneBot(ws, request);
+    });
+    
+    // 关闭处理
+    ws.on('close', (code, reason) => {
+      this.count++
+      logger.warn(`开始尝试重新连接第${this.count}`);
+      setTimeout(() => { this.client();}, 5 * 1000)
+    });
+    // 错误处理
+    ws.on('error', (error) => {
+      logger.info('链接失败', error);
+    });
   }
 }
 

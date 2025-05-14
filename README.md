@@ -75,6 +75,8 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 - [Lagrange.Core](./docs/Lagrange.Core.md)
 
+- [ICQQ](./docs/ICQQ.md)
+
 <details><summary>LLOneBot</summary><blockquote>
 
   下载安装 [LLOneBot](https://github.com/LLOneBot/LLOneBot)，启用反向 WebSocket，添加地址：

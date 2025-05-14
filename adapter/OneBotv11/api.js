@@ -56,7 +56,7 @@ let api = {
   * 设置在线状态
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   */
-  async set_online_status (id, status, ext_status, battery_status) {
+  async set_online_status (id, status, ext_status = '0', battery_status = '0') {
     const params = { status, ext_status, battery_status } 
     return await this.SendApi(id, 'set_online_status', params)
   },
@@ -120,10 +120,10 @@ let api = {
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   * @param {number} group_id - 群号
   * @param {number} user_id - 群成员QQ号
-  * @param {boolean} refresh - 是否强制刷新，会获取age, area和level字段
+  * @param {boolean} no_cache - 是否不使用缓存（使用缓存可能更新不及时，但响应更快）
   */
-  async get_group_member_info (id, group_id, user_id, refresh = false) {
-    const params = { group_id, user_id, refresh }
+  async get_group_member_info (id, group_id, user_id, no_cache = false) {
+    const params = { group_id, user_id, no_cache }
     return await this.SendApi(id, 'get_group_member_info', params)
   },
 
@@ -131,9 +131,10 @@ let api = {
   * 获取群成员列表
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   * @param {number} group_id - 群号
+  * @param {boolean} no_cache - 是否不使用缓存
   */
-  async get_group_member_list (id, group_id) {
-    const params = { group_id }
+  async get_group_member_list (id, group_id, no_cache = false) {
+    const params = { group_id, no_cache }
     return await this.SendApi(id, 'get_group_member_list', params)
   },
 
@@ -179,10 +180,10 @@ let api = {
   /**
   * 删除好友 (未实现)
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
-  * @param {number} user_id - 好友 QQ 号
+  * @param {number} friend_id - 好友 QQ 号
   */
-  async delete_friend (id, user_id) {
-    const params = { user_id }
+  async delete_friend (id, friend_id) {
+    const params = { friend_id }
     return await this.SendApi(id, 'delete_friend', params)
   },
   /**
@@ -302,9 +303,9 @@ let api = {
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   * @param {number} group_id - 群号
   */
-  async send_group_sign (id, group_id) {
+  async set_group_sign (id, group_id) {
     const params = { group_id }
-    return await this.SendApi(id, 'send_group_sign', params)
+    return await this.SendApi(id, 'set_group_sign', params)
   },
 
   /**
@@ -357,12 +358,9 @@ let api = {
   * @param {number} group_id - 群号
   * @param {number} user_id - QQ号
   */
-  async group_touch (id, group_id, user_id) {
-    const params = {
-      group_id,
-      message: [{ type: 'touch', data: { id: user_id } }]
-    }
-    return await this.SendApi(id, 'send_group_msg', params)
+  async group_poke (id, group_id, user_id) {
+    const params = { group_id, user_id }
+    return await this.SendApi(id, 'group_poke', params)
   },
 
   /**
@@ -518,6 +516,18 @@ let api = {
     return await this.SendApi(id, 'get_friend_msg_history', params)
   },
 
+  
+  /**
+  * 贴表情
+  * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
+  * @param {string} message_id - 消息id
+  * @param {number} emoji_id - 表情id
+  */
+  async set_msg_emoji_like (id, message_id, emoji_id) {
+    const params = { message_id, emoji_id }
+    return await this.SendApi(id, 'set_msg_emoji_like', params)
+  },
+
   /**
   * 清除本地缓存消息
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
@@ -548,9 +558,8 @@ let api = {
   * @param domain
   * @return {Promise<*|string>}
   */
-  async get_csrf_token (id, domain = '') {
-    const params = { domain }
-    return await this.SendApi(id, 'get_csrf_token', params)
+  async get_csrf_token (id) {
+    return await this.SendApi(id, 'get_csrf_token')
   },
 
   /**
@@ -698,8 +707,17 @@ let api = {
   * @param {number} group_id - 发送到的目标群号
   * @param {foward message[]} messages  - 合并转发消息集
   */
-  async send_group_forward_msg (id, group_id, messages) {
-    const params = { group_id, messages }
+  async send_group_forward_msg (id, group_id, messages, node) {
+
+    const news = node.meta?.detail?.news[0].text ? node.meta?.detail?.news : false
+    const params = { 
+      group_id,
+      messages, 
+      news, 
+      prompt: node.meta?.detail?.prompt,
+      summary: node.meta?.detail?.summary,
+      source: node.meta?.detail?.source
+    }
     return await this.SendApi(id, 'send_group_forward_msg', params)
   },
 
@@ -709,8 +727,17 @@ let api = {
   * @param {number} user_id - 发送到的目标群号
   * @param {foward message[]} messages  - 合并转发消息集
   */
-  async send_private_forward_msg (id, user_id, messages) {
-    const params = { user_id, messages }
+  async send_private_forward_msg (id, user_id, messages, node) {
+    
+    const news = node.meta?.detail?.news[0].text ? node.meta?.detail?.news : false
+    const params = { 
+      user_id, 
+      messages,  
+      news, 
+      prompt: node.meta?.detail?.prompt,
+      summary: node.meta?.detail?.summary,
+      source: node.meta?.detail?.source
+    }
     return await this.SendApi(id, 'send_private_forward_msg', params)
   },
 
@@ -722,6 +749,15 @@ let api = {
   async get_prohibited_member_list (id, group_id) {
     const params = { group_id }
     return await this.SendApi(id, 'get_prohibited_member_list', params)
+  },
+
+  /**
+  * 设置个性签名
+  * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
+  */
+  async set_self_longnick (id, longNick) {
+    const params = { longNick }
+    return await this.SendApi(id, 'set_self_longnick', params)
   },
 
   /**
@@ -744,7 +780,7 @@ let api = {
 
     let res
     if (node) {
-      res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data))
+      res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data), node)
     } else {
       const params = { user_id, message }
       res = await this.SendApi(uin, 'send_private_msg', params)
@@ -777,7 +813,7 @@ let api = {
 
     let res
     if (node) {
-      res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data))
+      res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data), node)
     } else {
       const params = { group_id, message }
       res = await this.SendApi(uin, 'send_group_msg', params)
@@ -798,20 +834,7 @@ let api = {
   * @param {string} params - 请求参数
   */
   async SendApi (id, action, params) {
-    if (action === 'send_private_msg' || action === 'send_group_msg') {  
-      // 确保 params.message 存在且至少有一个元素  
-      if (params.message && params.message.length > 0 &&  
-        // 确保 params.message[0].data 存在且不是 null 也不是空对象  
-        params.message[0].data !== null &&  
-        typeof params.message[0].data === 'object' &&  
-        !Array.isArray(params.message[0].data) &&  
-        Object.keys(params.message[0].data).length > 0) {  
-      } else { 
-        console.log('消息为空',JSON.stringify({action, params }));   
-        // 如果 data 是 null 或空对象，则返回 false  
-        return false;  
-      }
-    }
+    
     const echo = randomUUID()
     /** 序列化 */
     const log = JSON.stringify({ echo, action, params })
@@ -830,7 +853,7 @@ let api = {
         await common.sleep(50)
       }
     }
-    throw new Error({ status: 'error', message: '请求超时' })
+    throw new Error(JSON.stringify({ status: 'error', message: '请求超时' }))
   }
 }
 
