@@ -3,6 +3,44 @@
 ### Fix
 * [Adapter] ICQQ多开([b9565ff](https://gitee.com/lylnspace/Lain-plugin/commit/b9565ff290ab0140432ccd0c1fb513907b81b7b0))
 
+## [1.7.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.6.2...v1.7.0) (2025-05-14)
+
+
+### Features
+
+* ICQQ多开 ([8a79249](https://github.com/Circle-money-run/Lain-plugin/commit/8a79249e4c076a91f882dbabb2d92e4b690e4627))
+* Lagrange戳一戳 ([9eda25a](https://github.com/Circle-money-run/Lain-plugin/commit/9eda25aa8bd8a5f8d0c6646ed33f198072576a43))
+* 适配napcat新增api(感谢湘潭提供的代码) ([0fe7a7d](https://github.com/Circle-money-run/Lain-plugin/commit/0fe7a7d6aa91447d9f8caae3023fda8833c978c9))
+* 重连QQBot ([016d80f](https://github.com/Circle-money-run/Lain-plugin/commit/016d80f1e9c5e3e26192ab1a373be40ee9b08f70))
+
+
+### Bug Fixes
+
+* OneBotv11问题 ([3a5acae](https://github.com/Circle-money-run/Lain-plugin/commit/3a5acaed6b7a34b299a3c850d39af2faf85d6219))
+* QQBot重连后进行回复 ([04e1994](https://github.com/Circle-money-run/Lain-plugin/commit/04e1994c4493002558f45a2232429d7e9cea65ce))
+* QQ账号删除错误 ([51555bc](https://github.com/Circle-money-run/Lain-plugin/commit/51555bc07846aa0c32e96cc1c4e796bd2943387c))
+* READMEREADME.md ([ba707b9](https://github.com/Circle-money-run/Lain-plugin/commit/ba707b9c94ebd9f767af3a1e1ad26805c4dd4cfd))
+* websocket ([107998f](https://github.com/Circle-money-run/Lain-plugin/commit/107998f175d4d2dc166beee9de219de50b32bef8))
+* 修复群禁言报错，部分图片发送失败，增加poke描述 ([6e650bc](https://github.com/Circle-money-run/Lain-plugin/commit/6e650bc5659cf20cad1c58b05393038be0e430b4))
+* 修改版本 ([1831b84](https://github.com/Circle-money-run/Lain-plugin/commit/1831b8475bc464cc54c7746cf543c87cb187b752))
+* 启动错误,无法更新的请使用#更新Lain-plugin ([a2f994d](https://github.com/Circle-money-run/Lain-plugin/commit/a2f994dc47c19956fac2197492a5a109f89217b5))
+* 强制重连 ([7d8f632](https://github.com/Circle-money-run/Lain-plugin/commit/7d8f632152e9cc5c7d17fbbcb2174a06a4faeb23))
+* 更新帮助图的描述项 ([801b6c6](https://github.com/Circle-money-run/Lain-plugin/commit/801b6c6641e6d00aa6da38b9e1283fb787581066))
+* 标准输入名称热更新 ([5e46e25](https://github.com/Circle-money-run/Lain-plugin/commit/5e46e254bf445401226818d2681abd52d0e40d5b))
+* 没事瞎加什么依赖 ([eaff402](https://github.com/Circle-money-run/Lain-plugin/commit/eaff40294f92c90707caf7fade851fadb1e11555))
+* 没事瞎加什么依赖 ([23780d3](https://github.com/Circle-money-run/Lain-plugin/commit/23780d3ed0d3a96d04dc416894a0c73470857a1b))
+* 重连未掉线QQBot导致多开 ([19594bd](https://github.com/Circle-money-run/Lain-plugin/commit/19594bda5355f8a387dbe69b94387e41d7325494))
+* 默认ip0.0.0.0 ([f9578c0](https://github.com/Circle-money-run/Lain-plugin/commit/f9578c0b9855d50bf81887c30df95776fcbdcfca))
+
+
+### Performance Improvements
+
+* 优化验证码格式,适配导入抽卡记录   更新后请执行pnpm i ([99527c3](https://github.com/Circle-money-run/Lain-plugin/commit/99527c39733a9ce2b32b31cbb9b0b9c4ff823a73))
+* 更新日志 ([5a89f6b](https://github.com/Circle-money-run/Lain-plugin/commit/5a89f6b107023b84bd1075572a2a67b9e9875b87))
+* 更新日志 ([9c182c4](https://github.com/Circle-money-run/Lain-plugin/commit/9c182c4cac55c34fe04e08a543990d958a2d782e))
+* 版本 ([8ddd2c2](https://github.com/Circle-money-run/Lain-plugin/commit/8ddd2c23e334cfa993356fc4ca54fe4ac730a082))
+* 默认开启kook连接 ([5c8f5c0](https://github.com/Circle-money-run/Lain-plugin/commit/5c8f5c0f49b9860d63a551fccf662f576f2288b8))
+
 ## [1.6.6](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-08-27)
 
 ### Fix
