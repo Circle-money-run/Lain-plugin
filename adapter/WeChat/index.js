@@ -70,11 +70,11 @@ class AdapterComWeChat {
       /** 私聊消息事件 */
       case 'private':
         /** 转置消息后给喵崽 */
-        return await Bot.emit('message', await this.ICQQMessage(this.id, data))
+        return await Bot.emit('message', await this.toMiaoEvent(this.id, data))
       /** 群聊消息事件 */
       case 'group':
         /** 转置消息后给喵崽 */
-        return await Bot.emit('message', await this.ICQQMessage(this.id, data))
+        return await Bot.emit('message', await this.toMiaoEvent(this.id, data))
       /** 未知事件 */
       default:
         lain.error('Lain-plugin', `<Bot:${this.OneBot}><host:${this.host}> 未知事件：${JSON.stringify(data)}`)
@@ -111,11 +111,11 @@ class AdapterComWeChat {
       /** 私聊拍一拍 */
       case 'wx.get_private_poke':
         /** 转置消息后给喵崽 */
-        return await Bot.emit('notice', await this.ICQQMessage(this.id, data))
+        return await Bot.emit('notice', await this.toMiaoEvent(this.id, data))
       /** 群聊拍一拍 */
       case 'wx.get_group_poke':
         /** 转置消息后给喵崽 */
-        return await Bot.emit('notice', await this.ICQQMessage(this.id, data))
+        return await Bot.emit('notice', await this.toMiaoEvent(this.id, data))
       /** 未知事件 */
       default:
         lain.mark('Lain-plugin', `<Bot:${this.OneBot}><host:${this.host}> 未知事件：${JSON.stringify(data)}`)
@@ -223,8 +223,8 @@ class AdapterComWeChat {
     throw json
   }
 
-  /** 消息转换为ICQQ格式 */
-  async ICQQMessage (id, data) {
+  /** 消息转换为喵崽事件格式 */
+  async toMiaoEvent (id, data) {
     if (!data.message) data.message = [{ type: 'poke', data: { id: '' } }]
     let { message, ToString, raw_message, log_message } = await this.getMessage(data.message)
 
@@ -260,7 +260,7 @@ class AdapterComWeChat {
     }
 
     data = {
-      uin: this.id, // ???鬼知道哪来的这玩意，icqq都没有...
+      uin: this.id,
       ...data,
       self_id: this.id,
       message,

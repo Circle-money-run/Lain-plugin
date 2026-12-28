@@ -1,17 +1,14 @@
 # 这里是一处Lain-Plugin备份仓库，有一定修改
 ## 简介
-`Lain-plugin`是一个围绕喵崽`Miao-Yunzai`开发的多适配器插件，让喵崽接入`QQ频道`、`微信`、`shamrock`、`KOOK`等三方平台~，不再局限于ICQQ。
+`Lain-plugin` 是为 `Miao-Yunzai` 开发的多适配器插件，支持 OneBot v11、QQ 官方机器人、微信、KOOK 和 Discord 等平台。
 
 
 ### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
 
 ## 使用
-### 0. 前置：跳过云崽的ICQQ登录
-不想登录ICQQ并继续使用本插件：
+### 0. 可选设置
 
-- 更新喵崽到最新
-- 打开喵崽的`config/config/bot.yaml`文件将 `skip_login: false` 修改为 `skip_login: true`
-- 如果不存在这个，自行加一行  `skip_login: true` 即可。
+仅通过适配器接入时，可在 Miao-Yunzai 的 `config/config/bot.yaml` 中设置 `skip_login: true`，跳过主框架的账号登录。
 
 ### 1.安装插件
 
@@ -56,7 +53,9 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
  直接把`控制台`当成您的QQ`输入指令`即可！
  
- 主人：`标准输入`默认为主人
+ 在 `config/config/Config-Adapter.yaml` 中设置 `Stdin.state`，重启后生效。未设置时兼容读取 `Config-Server.yaml` 的 `stdin`。
+
+ 标准输入默认具有主人权限，请限制对控制台的访问。
 
  支持大部分基础指令，类似于锅巴登录等，不支持显示图片、适配、语音。
   
@@ -75,7 +74,6 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 - [Lagrange.Core](./docs/Lagrange.Core.md)
 
-- [ICQQ](./docs/ICQQ.md)
 
 <details><summary>LLOneBot</summary><blockquote>
 

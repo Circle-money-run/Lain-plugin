@@ -191,7 +191,7 @@ export default class adapterQQBot {
   async message(data, isGroup) {
     let { self_id: tinyId, ...e } = data
     e.data = data
-    e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
+    e.uin = this.id
     e.tiny_id = tinyId
     e.time = data.timestamp
     e.self_id = this.id
@@ -571,12 +571,6 @@ export default class adapterQQBot {
         console.warn('[Bot.uploadFile]接口即将废除，请查看文档更换新接口！')
         return { type, file: url, width, height }
       }
-      /** ICQQ */
-      if (Cfg.ICQQ && lain?.file?.uploadImage) {
-        const { url, width, height } = await lain.file.uploadImage(file)
-        common.mark('Lain-plugin', `使用ICQQ发送图片：${url}`)
-        return { type, file: url, width, height }
-      }
     } catch (error) {
       logger.error('[调用错误][自定义图床] 将继续公网发送图片')
       logger.error(error)
@@ -608,11 +602,6 @@ export default class adapterQQBot {
 
   /** 处理语音 */
   async getAudio(file) {
-    /** icqq高清语音 */
-    if (typeof file === 'string' && file.startsWith('protobuf://')) {
-      return { type: 'audio', file: await Bot.getPttUrl(Bot.ICQQproto(file)[3]) }
-    }
-
     try {
       /** 自定义语音接口 */
       if (Bot?.silkToUrl) {

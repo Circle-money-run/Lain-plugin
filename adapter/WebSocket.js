@@ -4,7 +4,6 @@ import { createServer } from 'http'
 import Cfg from '../lib/config/config.js'
 import WS from 'ws'
 import OneBot, { OneBotv11WS } from './OneBotv11/index.js'
-import stdin from './stdin/stdin.js'
 import LagrangeCore from './LagrangeCore/index.js'
 import ComWeChat from './WeChat/index.js'
 import shamrock from './shamrock/index.js'
@@ -26,7 +25,6 @@ class WebSocket {
   start () {
     this.server()
     this.client()
-    stdin()
   }
 
   async server () {
@@ -54,7 +52,7 @@ class WebSocket {
       })
     })
 
-    this.Server.listen(this.port, async () => this.log())
+    this.Server.listen(this.port, Cfg.Server.host || '127.0.0.1', () => this.log())
 
     /** 捕获错误 */
     this.Server.on('error', async (error) => {
