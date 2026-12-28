@@ -2,6 +2,7 @@
 
 ### QQBot 与 QQ 频道
 
+- 修复账号添加、Markdown 类型与其他设置命令将 AppID 固定为 9 位的问题，按纯数字校验并完整保留 10 位等 AppID。补充添加命令、鉴权失败和密钥泄露后的处理说明。
 - 将 `qq-official-bot` 迁移至 `@windtrace/qq-group-bot`。升级后在云崽根目录运行 `pnpm install --filter lain-plugin`，为每个启用的账号配置 AppID 和 AppSecret，再重启云崽。仅有旧静态 Token 的账号需要补填 `secret`。
 - 按账号选择 WebSocket 或 Webhook。支持多账号共享回调、地址验证、签名和时间戳检查。按 AppID 合并并发连接，修复重复事件、强制重连与停止后的资源清理问题。
 - 增加群成员管理、黑名单、入群申请审批、单聊输入状态与流式回复、互动按钮回执、图片素材和分享链接。修正引用回复、私聊撤回与 Markdown 发送失败后的回退。

@@ -36,7 +36,7 @@ export class adapter extends plugin {
           permission: 'master'
         },
         {
-          reg: /^#QQ(群|Bot|频道)(MD|markdown) ?(\d{9}:)?[01234]{1}$/i,
+          reg: /^#QQ(群|Bot|频道)(MD|markdown) ?(\d+:)?[01234]{1}$/i,
           fnc: 'type',
           permission: 'master'
         },
@@ -79,8 +79,8 @@ export class adapter extends plugin {
     const msgText = this.e.msg.replace(/^#QQ(群|Bot|频道)?设置/i, '').trim()
     const msg = msgText.replace(/：/g, ':').split(':')
     const cfg = new YAML(lain._pathCfg + '/token.yaml')
-    if (msg.length < 4 || !/^[01]$/.test(msg[0]) || !/^[01]$/.test(msg[1]) || !/^\d{9}$/.test(msg[2])) {
-      return this.reply('格式错误，请检查沙盒、公私域与 AppID 设置', true)
+    if (msg.length < 4 || !/^[01]$/.test(msg[0]) || !/^[01]$/.test(msg[1]) || !/^\d+$/.test(msg[2])) {
+      return this.reply('格式错误，沙盒与公私域应为 0 或 1，AppID 应为完整的纯数字 ID', true)
     }
     const appid = msg[2]
 
@@ -340,8 +340,8 @@ ${i.appid}:
         valueToSet = parts[1];
         if (!self_id || !valueToSet) return await this.reply(`格式错误! AppID 和 值 不能为空。`, true);
          // 简单验证 appid 格式
-        if (!/^\d{9}$/.test(self_id)) {
-            return await this.reply(`AppID 格式错误 (应为9位数字): ${self_id}`, true);
+        if (!/^\d+$/.test(self_id)) {
+            return await this.reply('AppID 格式错误，请完整复制开放平台的纯数字 AppID', true);
         }
     } else {
         // 理论上 split(':') 至少产生一个元素，但以防万一
