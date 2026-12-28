@@ -9,6 +9,8 @@ const BotCfg = Yaml.parse(fs.readFileSync('./config/config/bot.yaml', 'utf8'))
 const packLain = JSON.parse(fs.readFileSync('./plugins/Lain-plugin/package.json', 'utf-8'))
 
 const { name, version, adapter, dependencies } = packLain
+const qqSdkName = '@windtrace/qq-group-bot'
+const qqSdkVersion = dependencies[qqSdkName].replace(/^\^/, '')
 Bot.lain = {
   /** 云崽信息 */
   ...packLain,
@@ -41,8 +43,8 @@ Bot.lain = {
       },
       /** 依赖包 */
       apk: {
-        display: 'qq-official-bot',
-        version: dependencies['qq-official-bot'].replace('^', '')
+        display: qqSdkName,
+        version: qqSdkVersion
       }
     },
     ComWeChat: {
@@ -93,8 +95,8 @@ Bot.lain = {
       },
       /** 依赖包 */
       apk: {
-        display: 'qq-official-bot',
-        version: dependencies['qq-official-bot'].replace('^', '')
+        display: qqSdkName,
+        version: qqSdkVersion
       }
     },
     WeXin: {

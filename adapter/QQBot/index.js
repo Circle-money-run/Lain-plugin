@@ -6,7 +6,8 @@ import moment from 'moment'
 import { encode as encodeSilk } from 'silk-wasm'
 import Yaml from 'yaml'
 import MiaoCfg from '../../../../lib/config/config.js'
-import loader from '../../../../lib/plugins/loader.js'
+import sizeOf from 'image-size'
+import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
 import Button from './plugins.js'
@@ -15,41 +16,20 @@ lain.DAU = {}
 
 export default class adapterQQBot {
   /** 传入基本配置 */
-  constructor(sdk, start) {
-    /** 开发者id */
+  constructor(sdk) {
     this.id = String(sdk.config.appid)
-    /** sdk */
     this.sdk = sdk
-    /** 基本配置 */
     this.config = sdk.config
-    /** 监听事件 */
-    if (!start) this.StartBot()
   }
 
-  async StartBot() {
-    /** 群消息 */
-    this.sdk.on('message.group', async (data) => {
-      data = await this.message(data, true)
-      if (data) Bot.emit('message', data)
+  async StartBot({ id, avatar, username }) {
+    listen(this.sdk, 'message.group', async data => Bot.emit('message', await this.message(data, true)))
+    listen(this.sdk, 'message.private.friend', async data => Bot.emit('message', await this.message(data)))
+    listen(this.sdk, 'notice.group', data => this.emitNotice(data, 'group'))
+    listen(this.sdk, 'notice.friend', data => this.emitNotice(data, 'friend'))
+    listen(this.sdk, 'notice.audit', data => {
+      if (['friend', 'group'].includes(data.notice_type)) return this.emitNotice(data, data.notice_type)
     })
-    /** 私聊消息 */
-    this.sdk.on('message.private.friend', async (data) => {
-      data = await this.message(data)
-      if (data) Bot.emit('message', data)
-    })
-
-    // 有点怪 先简单处理下
-    let id, avatar, username
-    try {
-      const info = await this.sdk.getSelfInfo()
-      id = info.id
-      avatar = info.avatar
-      username = info.username
-    } catch {
-      id = this.id
-      avatar = 'https://cdn.jsdelivr.net/gh/Zyy955/imgs/img/202402020757587.gif'
-      username = 'QQBot'
-    }
 
     Bot[this.id] = {
       sdk: this.sdk,
@@ -58,6 +38,7 @@ export default class adapterQQBot {
       avatar,
       adapter: 'QQBot',
       uin: this.id,
+      api: sdkApi(this.sdk),
       tiny_id: id,
       fl: new Map(),
       gl: new Map(),
@@ -69,69 +50,113 @@ export default class adapterQQBot {
       apk: Bot.lain.adapter.QQBot.apk,
       version: Bot.lain.adapter.QQBot.version,
       getFriendMap: () => Bot[this.id].fl,
+      getFriendList: async () => [...Bot[this.id].fl.keys()],
+      getFriendArray: async () => [...Bot[this.id].fl.values()],
       getGroupList: () => Bot[this.id].gl,
+      getGroupArray: () => [...Bot[this.id].gl.values()],
+      getFriendInfo: (userId) => this.sdk.getFriendInfo(this.openId(userId)),
       getGuildList: () => Bot[this.id].tl,
       readMsg: async () => common.recvMsg(this.id, 'QQBot', true),
       MsgTotal: async (type) => common.MsgTotal(this.id, 'QQBot', type, true),
       pickGroup: (groupID) => this.pickGroup(groupID),
       pickUser: (userId) => this.pickFriend(userId),
       pickFriend: (userId) => this.pickFriend(userId),
+      pickMember: (groupId, userId) => this.pickMember(groupId, userId),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
-      getGroupMemberInfo: (group_id, user_id) => Bot.getGroupMemberInfo(group_id, user_id)
+      getGroupMemberInfo: (group_id, user_id) => this.getGroupMemberInfo(group_id, user_id),
+      getGroupMemberList: (group_id) => this.getGroupMemberList(group_id),
+      getGroupInfo: (group_id) => this.getGroupInfo(group_id),
+      getBotInfo: (group_id) => this.getGroupBotInfo(group_id),
+      getGroupMemberBlackList: (group_id) => this.sdk.getGroupMemberBlackList(this.openId(group_id)),
+      getGroupMuteState: (groupId) => this.sdk.getGroupmuteState(this.openId(groupId)),
+      getGroupRequestList: (groupId) => this.sdk.getGroupRequestList(this.openId(groupId)),
+      getGroupAnnounces: (groupId) => this.sdk.getGroupAnnounces(this.openId(groupId)),
+      approvalGroupRequest: (group_id, user_id, op, request_id, reason, blacklist) => this.sdk.approvalGroupRequest(
+        this.openId(group_id),
+        this.openId(user_id),
+        op,
+        request_id,
+        reason,
+        blacklist
+      ),
+      sendPrivateMsg: (user_id, msg) => this.sendFriendMsg(user_id, msg),
+      sendGroupMsg: (group_id, msg) => this.sendGroupMsg(group_id, msg),
+      getGenerateUrl: (callbackData) => this.sdk.getGenerateUrl(callbackData),
+      sendInputNotify: (userId, seconds, msgId) => this.sdk.sendFriendInputNotify(this.openId(userId), 1, seconds, msgId),
+      uploadMediaImage: (file, name) => this.sdk.uploadMediaImage(file, name),
+      getMediaImages: (cursor) => this.sdk.getMediaImages(cursor),
+      deleteMediaImage: (imageId) => this.sdk.deleteMediaImage(imageId)
     }
-    /** 加载缓存中的群列表 */
-    this.gmlList('gl')
-    /** 加载缓存中的好友列表 */
-    this.gmlList('fl')
+    await Promise.all([this.gmlList('gl'), this.gmlList('fl')])
     /** 保存id到adapter */
     if (!Bot.adapter.includes(String(this.id))) Bot.adapter.push(String(this.id))
     /** 初始化dau统计 */
     if (Cfg.Other.QQBotdau) lain.DAU[this.id] = await this.getDAU()
     /** 重启 */
     await common.init('Lain:restart:QQBot')
-    return `QQBot：[${username}(${this.id})] 连接成功!`
+    lain.info(this.id, `QQBot：[${username}(${this.id})] 已启动`)
   }
 
   /** 加载缓存中的群、好友列表 */
   async gmlList(type = 'gl') {
     try {
       const List = await redis.keys(`lain:${type}:${this.id}:*`)
-      List.forEach(async i => {
-        const id = await redis.get(i)
-        const info = JSON.parse(id)
-        info.uin = this.id
-        if (type === 'gl') {
-          Bot[this.id].gl.set(id, info)
-        } else {
-          Bot[this.id].fl.set(id, info)
-        }
-      })
+      await Promise.all(List.map(async i => {
+        const value = await redis.get(i)
+        if (!value) return
+        const info = JSON.parse(value)
+        const key = (type === 'gl' ? info.group_id : info.user_id) || i.split(':').pop()
+        cacheContact(this.id, type, key, info)
+      }))
     } catch { }
   }
 
   /** 群对象 */
   pickGroup(groupID) {
+    const rawGroupId = this.openId(groupID)
     return {
+      group_id: this.localId(groupID),
+      getInfo: () => this.getGroupInfo(groupID),
+      getBotInfo: () => this.getGroupBotInfo(groupID),
+      getAnnouncements: () => this.sdk.getGroupAnnounces(rawGroupId),
+      getRequestList: () => this.sdk.getGroupRequestList(rawGroupId),
+      getMuteState: () => this.sdk.getGroupmuteState(rawGroupId),
+      getMemberBlackList: () => this.sdk.getGroupMemberBlackList(rawGroupId),
+      changeMemberBlackList: (op, users) => this.sdk.changeGroupMemberBlackList(rawGroupId, op, this.memberIds(users)),
       is_admin: false,
       is_owner: false,
-      recallMsg: async (msg_id) => await this.recallGroupMsg(groupID, msg_id),
+      recallMsg: async (msg_id) => await this.recallGroupMsg(rawGroupId, msg_id),
       sendMsg: async (msg) => await this.sendGroupMsg(groupID, msg),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
       getChatHistory: async () => [],
       pickMember: (userID) => this.pickMember(groupID, userID),
       /** 戳一戳 */
-      pokeMember: async (operatorId) => '',
+      pokeMember: async () => Promise.reject(new Error('QQBot 官方 API 暂不支持群戳一戳')),
       /** 禁言 */
-      muteMember: async (groupId, userId, time) => Promise.reject(new Error('QQBot未支持')),
+      muteMember: (users, time = 120) => this.muteGroupMember(groupID, users, time),
+      unmuteMember: (users) => this.unmuteGroupMember(groupID, users),
       /** 全体禁言 */
       muteAll: async (type) => Promise.reject(new Error('QQBot未支持')),
-      getMemberMap: async () => Promise.reject(new Error('QQBot未支持')),
+      getMemberMap: async () => {
+        const list = await this.getGroupMemberList(rawGroupId)
+        const map = new Map()
+        for (const item of list || []) {
+          if (item.error && item.err_message) throw new Error(item.err_message)
+          const id = item.member_openid || item.openid || item.user_id
+          if (id) {
+            const userId = this.localId(id)
+            map.set(userId, { ...item, user_id: userId, group_id: this.localId(groupID), nickname: item.nickname || item.username })
+          }
+        }
+        Bot[this.id].gml.set(this.localId(groupID), map)
+        return map
+      },
       /** 退群 */
-      quit: async () => Promise.reject(new Error('QQBot未支持')),
+      quit: async () => Promise.reject(new Error('QQBot 官方 API 暂不支持主动退群')),
       /** 设置管理 */
-      setAdmin: async (qq, type) => Promise.reject(new Error('QQBot未支持')),
+      setAdmin: async () => Promise.reject(new Error('QQBot 官方 API 暂不支持群管理员设置')),
       /** 踢 */
-      kickMember: async (qq, rejectAddRequest = false) => Promise.reject(new Error('QQBot未支持')),
+      kickMember: async (qq, rejectAddRequest = false) => this.kickGroupMember(rawGroupId, qq, rejectAddRequest),
       /** 头衔 **/
       setTitle: async (qq, title, duration) => Promise.reject(new Error('QQBot未支持')),
       /** 修改群名片 **/
@@ -141,120 +166,176 @@ export default class adapterQQBot {
 
   /** 好友对象 */
   pickFriend(userId) {
+    const openId = this.openId(userId)
     return {
-      sendMsg: async (msg) => await this.sendFriendMsg(userId, msg),
-      makeForwardMsg: async (data) => await common.makeForwardMsg(data),
+      user_id: this.localId(userId),
+      getInfo: () => this.sdk.getFriendInfo(openId),
+      sendMsg: (msg) => this.sendFriendMsg(userId, msg),
+      recallMsg: (messageId) => this.recallPrivateMsg(userId, messageId),
+      sendInputNotify: (seconds, msgId) => this.sdk.sendFriendInputNotify(openId, 1, seconds, msgId),
+      makeForwardMsg: (data) => common.makeForwardMsg(data),
       getChatHistory: async () => [],
       getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userId)
     }
   }
 
   pickMember(groupID, userID) {
-    return {
-      member: this.member(groupID, userID),
-      getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userID)
-    }
+    const member = this.member(groupID, userID)
+    return { ...member, member }
   }
 
-  member(groupId, userId) {
-    const member = {
-      info: {
-        group_id: `${this.id}-${groupId}`,
-        user_id: `${this.id}-${userId}`,
-        nickname: '',
-        last_sent_time: ''
-      },
-      group_id: `${this.id}-${groupId}`,
-      is_admin: false,
-      is_owner: false,
-      /** 获取头像 */
-      getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userId),
-      mute: async (time) => ''
+  member(groupId, userId, sender) {
+    const group = this.localId(groupId)
+    const user = this.localId(userId)
+    const info = {
+      ...Bot[this.id].gml.get(group)?.get(user),
+      ...sender,
+      group_id: group,
+      user_id: user
     }
-    return member
+    return {
+      info,
+      _info: info,
+      group_id: group,
+      user_id: user,
+      nickname: info.nickname,
+      card: info.card,
+      is_admin: ['owner', 'admin'].includes(info.role || info.member_role),
+      is_owner: (info.role || info.member_role) === 'owner',
+      getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userId),
+      getInfo: () => this.getGroupMemberInfo(groupId, userId),
+      kick: (blacklist = false) => this.kickGroupMember(groupId, userId, blacklist),
+      mute: (time = 120) => this.muteGroupMember(groupId, userId, time),
+      unmute: () => this.unmuteGroupMember(groupId, userId)
+    }
   }
 
   getAvatarUrl(size = 0, id) {
-    return Number(id) ? `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${id}` : `https://q.qlogo.cn/qqapp/${this.id}/${id.split('-')[1] || id}/${size}`
+    return Number(id) ? `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${id}` : `https://q.qlogo.cn/qqapp/${this.id}/${this.openId(id)}/${size}`
   }
 
-  async recallGroupMsg(group_id, message_id) {
-    if (Bot.QQToOpenid) {
-      try {
-        group_id = await Bot.QQToOpenid(groupId, e, 'group')
-      } catch { }
-    }
-    return await this.sdk.recallGroupMessage(group_id, message_id)
+  openId(id) {
+    const value = String(id ?? '')
+    return value.startsWith(`${this.id}-`) ? value.slice(this.id.length + 1) : value
+  }
+
+  localId(id) {
+    return `${this.id}-${this.openId(id)}`
+  }
+
+  memberIds(users) {
+    const ids = [users].flat().map(user => this.openId(user))
+    if (!ids.length || ids.some(id => !id)) throw new Error('缺少群成员 ID')
+    return ids
+  }
+
+  async getGroupInfo(groupId) {
+    return this.sdk.getGroupInfo(this.openId(groupId))
+  }
+
+  async getGroupBotInfo(groupId) {
+    return this.sdk.getGroupBotInfo(this.openId(groupId))
+  }
+
+  async getGroupMemberList(groupId) {
+    return this.sdk.getGroupMemberList(this.openId(groupId))
+  }
+
+  async getGroupMemberInfo(groupId, userId) {
+    return this.sdk.getGroupMemberInfo(this.openId(groupId), this.openId(userId))
+  }
+
+  async kickGroupMember(groupId, userId, blacklist = false) {
+    return this.sdk.kickGroupMembers(this.openId(groupId), this.memberIds(userId), blacklist)
+  }
+
+  async muteGroupMember(groupId, userId, seconds = 120) {
+    const duration = Number(seconds)
+    if (!Number.isFinite(duration) || duration < 0) throw new Error('禁言时长无效')
+    if (!duration) return this.unmuteGroupMember(groupId, userId)
+    const endTime = new Date(Date.now() + duration * 1000).toISOString()
+    return this.sdk.muteGroupMember(this.openId(groupId), 'update', this.memberIds(userId), endTime)
+  }
+
+  async unmuteGroupMember(groupId, userId) {
+    return this.sdk.muteGroupMember(this.openId(groupId), 'del', this.memberIds(userId))
+  }
+
+  async recallGroupMsg(groupId, messageId) {
+    return this.sdk.recallGroupMessage(await this.resolveId(groupId, null, 'group'), messageId)
+  }
+
+  async recallPrivateMsg(user_id, message_id) {
+    return await this.sdk.recallPrivateMessage(this.openId(user_id), message_id)
   }
 
   /** 转换格式给云崽处理 */
   async message(data, isGroup) {
-    let { self_id: tinyId, ...e } = data
+    const e = makeEvent(data, this.id)
     e.data = data
-    e.uin = this.id
-    e.tiny_id = tinyId
-    e.time = data.timestamp
-    e.self_id = this.id
-    e.sendMsg = data.reply
-    e.raw_message = e.raw_message.trim()
-
-    if (Bot[this.id].config.other.Prefix) {
-      e.message.some(msg => {
-        if (msg.type === 'text') {
-          msg.text = this.hasAlias(msg.text, e)
-          return true
-        }
-        return false
-      })
+    e.tiny_id = data.self_id || e.bot.tiny_id
+    e.time = noticeTime(data)
+    e.message_id = data.message_id || data.id
+    e.raw_message = String(data.raw_message || '').trim()
+    e.user_id = this.localId(data.user_id)
+    if (isGroup) e.group_id = this.localId(data.group_id)
+    e.author = { ...data.author, id: e.user_id }
+    e.sender = { ...data.sender, user_id: e.user_id }
+    e.sender.card ||= e.sender.user_openid
+    e.sender.nickname ||= e.sender.user_name || e.user_id
+    e.message = data.message.map(segment => {
+      if (segment.type !== 'at') return { ...segment }
+      const target = segment.user_id || segment.qq
+      const qq = segment.is_you ? this.id : target === 'all' ? 'all' : this.localId(target)
+      return { ...segment, qq, id: qq }
+    })
+    if (e.bot.config.other?.Prefix) {
+      const firstText = e.message.find(segment => segment.type === 'text')
+      if (firstText) firstText.text = this.hasAlias(firstText.text, e)
     }
-
-    /** 构建快速回复消息 */
-    e.reply = async (msg, quote) => await this.sendReplyMsg(e, msg, quote)
-    /** 快速撤回 */
-    e.recall = async () => await this.recallGroupMsg(data.group_id, data.message_id)
-    /** 将收到的消息转为字符串 */
+    e.reply = (msg, quote) => this.sendReplyMsg(e, msg, quote)
+    e.sendMsg = e.reply
     e.toString = () => e.raw_message
-    /** 获取对应用户头像 */
     e.getAvatarUrl = (size = 0) => this.getAvatarUrl(size, data.user_id)
 
-    /** 构建场景对应的方法 */
     if (isGroup) {
-      try {
-        const groupId = `${this.id}-${e.group_id}`
-        if (!Bot[e.self_id].gl.get(groupId)) Bot[e.self_id].gl.set(groupId, { group_id: groupId })
-        /** 缓存群列表 */
-        if (await redis.get(`lain:gl:${e.self_id}:${groupId}`)) redis.set(`lain:gl:${e.self_id}:${groupId}`, JSON.stringify({ group_id: groupId, uin: this.id }))
-        /** 防倒卖崽 */
-        if (Bot.lain.cfg.QQBotTips) await this.QQBotTips(data, groupId)
-      } catch { }
-
-      e.member = this.member(e.group_id, e.user_id)
-      e.group_name = `${this.id}-${e.group_id}`
+      e.group_name = e.group_id
       e.group = this.pickGroup(e.group_id)
+      e.member = this.member(e.group_id, e.user_id, e.sender)
+      e.recall = () => e.group.recallMsg(e.message_id)
+      await this.cacheContact('gl', e.group_id)
+      if (Bot.lain.cfg?.QQBotTips) await this.QQBotTips(data, e.group_id)
     } else {
       e.friend = this.pickFriend(e.user_id)
+      e.recall = () => e.friend.recallMsg(e.message_id)
+      e.sendInputNotify = seconds => e.friend.sendInputNotify(seconds, e.message_id)
+      e.replyStream = (text, options) => this.replyStream(e, text, options)
     }
-
-    /** 添加适配器标识 */
-    e.adapter = 'QQBot'
-    e.user_id = `${this.id}-${e.user_id}`
-    e.group_id = `${this.id}-${e.group_id}`
-    e.author.id = `${this.id}-${e.author.id}`
-    e.sender.user_id = e.user_id
-    /** 为什么本体会从群名片拿uid啊? */ /** 自动绑定，神奇吧 */
-    e.sender.card = e.sender.user_openid
-    e.sender.nickname = e.user_id
-
-    /** 缓存好友列表 */
-    if (!Bot[e.self_id].fl.get(e.user_id)) Bot[e.self_id].fl.set(e.user_id, { user_id: e.user_id })
-    if (await redis.get(`lain:fl:${e.self_id}:${e.user_id}`)) redis.set(`lain:fl:${e.self_id}:${e.user_id}`, JSON.stringify({ user_id: e.user_id }))
-
-    /** 保存消息次数 */
-    try { common.recvMsg(e.self_id, e.adapter) } catch { }
-    lain.info(this.id, `<群:${e.group_id}><用户:${e.user_id}> -> ${this.messageLog(e.message)}`)
-    /** dau统计 */
+    await this.cacheContact('fl', e.user_id)
+    common.recvMsg(e.self_id, e.adapter).catch(() => lain.warn(this.id, '消息统计写入失败'))
+    lain.info(this.id, `<${isGroup ? `群:${e.group_id}` : '好友'}><用户:${e.user_id}> -> ${this.messageLog(e.message)}`)
     this.msg_count(data)
     return e
+  }
+
+  async cacheContact(type, id) {
+    const contacts = Bot[this.id][type]
+    if (contacts.has(id)) return
+    const info = { uin: this.id, [type === 'gl' ? 'group_id' : 'user_id']: id }
+    cacheContact(this.id, type, id, info)
+    try {
+      await redis.set(`lain:${type}:${this.id}:${id}`, JSON.stringify(info))
+    } catch {
+      lain.warn(this.id, '联系人缓存写入失败')
+    }
+  }
+
+  async replyStream(event, text, { chunkSize, delay } = {}) {
+    const result = await this.sdk.sendPrivateStreamMessage(this.openId(event.user_id), text, {
+      id: event.message_id, chunkSize, delay
+    })
+    this.send_count()
+    return this.returnResult(result)
   }
 
   /** 前缀处理 */
@@ -314,8 +395,55 @@ export default class adapterQQBot {
       msg.push('如果本Bot是付费入群,请立刻退款举报！！！\n')
       msg.push('来自：Lain-plugin防倒卖崽提示，本提示仅在首次入群后触发~')
       if (Bot.lain.cfg.QQBotGroupId) msg.push(`\n如有疑问，请添加${name}官方群: ${Bot.lain.cfg.QQBotGroupId}~`)
-      data.reply(msg.join('\n'))
+      await this.sdk.sendGroupMessage(data.group_id, msg.join('\n'), { id: data.message_id })
       redis.set(`lain:QQBot:tips:${groupId}`, JSON.stringify({ group_id: groupId }))
+    }
+  }
+
+  /** 把 SDK 通知事件转换成 Yunzai 可消费的 notice 事件。 */
+  async emitNotice(data, scene) {
+    const event = makeEvent(data, this.id)
+    const request = scene === 'group' && (data.sub_type === 'request' || Boolean(data.join_request_id))
+    event.post_type = request ? 'request' : 'notice'
+    event.notice_type = scene
+    event.time = noticeTime(data)
+    const userId = data.user_id || data.member_openid || data.group_member_openid || data.user_openid || data.operator_id
+    if (userId) event.user_id = this.localId(userId)
+    if (data.operator_id) event.operator_id = this.localId(data.operator_id)
+    const passive = data.sub_type === 'action' || (scene === 'group' ? data.sub_type === 'add' : data.sub_type === 'increase')
+    const source = passive && data.event_id ? { event_id: data.event_id } : {}
+    if (scene === 'group') {
+      const groupId = data.group_id || data.group_openid
+      if (!groupId) return
+      event.group_id = this.localId(groupId)
+      event.group = this.pickGroup(event.group_id)
+      if (event.user_id) event.member = this.member(event.group_id, event.user_id, { nickname: data.user_name })
+      if (request) {
+        event.request_type = 'group'
+        event.sub_type = 'add'
+        event.flag = data.join_request_id
+        event.comment = data.verify_info
+        event.approve = (approve = true, reason = '', blacklist = false) => event.bot.approvalGroupRequest(
+          event.group_id, event.user_id, approve ? 'approve' : 'decline', event.flag, reason, blacklist
+        )
+      }
+      event.reply = msg => this.sendGroupMsg(event.group_id, msg, source)
+    } else if (event.user_id) {
+      event.friend = this.pickFriend(event.user_id)
+      event.reply = msg => this.sendFriendMsg(event.user_id, msg, source)
+    }
+    if (!request) Bot.emit(`notice.${scene}`, event)
+    Bot.emit(event.post_type, event)
+    const type = scene === 'group' ? 'gl' : 'fl'
+    const id = scene === 'group' ? event.group_id : event.user_id
+    if (id && !request) {
+      if (data.sub_type === (scene === 'group' ? 'add' : 'increase')) await this.cacheContact(type, id)
+      if (data.sub_type === (scene === 'group' ? 'del' : 'decrease')) {
+        event.bot[type].delete(id)
+        if (Bot[type]?.get(id)?.uin === this.id) Bot[type].delete(id)
+        if (type === 'gl') event.bot.gml.delete(id)
+        await redis.del(`lain:${type}:${this.id}:${id}`)
+      }
     }
   }
 
@@ -351,7 +479,7 @@ export default class adapterQQBot {
   async getQQBot(data, e) {
     data = common.array(data)
     let reply
-    let button = []
+    const button = []
     const text = []
     const image = []
     const message = []
@@ -362,54 +490,53 @@ export default class adapterQQBot {
       text.push(str)
       content.push(str)
     }
-    const addImage = (obj) => {
+    const mode = Number(e.bot.config.markdown.type)
+    const addImage = async (file) => {
+      if (!mode) {
+        image.push({ type: 'image', file: await Bot.FormatFile(file) })
+        return
+      }
+      const obj = await this.getImage(file, e)
       image.push(obj)
-      content.push(`![Lain-plugin #${obj.width}px #${obj.height}px](${obj.file.replace(/_/g, "%5F")})`)
+      content.push(`![Lain-plugin #${obj.width}px #${obj.height}px](${obj.file.replace(/_/g, '%5F')})`)
     }
 
-    for (let i of data) {
+    for (const item of data) {
+      const i = { ...item }
       switch (i.type) {
         case 'text':
-        case 'forward':
-          if (String(i.text).trim()) {
-            if (i.type === 'forward') i.text = String(i.text).trim() + '\n'
-            /** 禁止用户从文本键入@全体成员 */
-            i.text = i.text.replace('@everyone', 'everyone')
-            /** 模板1、4使用按钮替换连接 */
-            if (e.bot.config.markdown.type == 1 || e.bot.config.markdown.type == 4) {
-              for (let p of (this.HandleURL(i.text.trim()))) {
-                p.type === 'button' ? button.push(p) : addText(p.text)
-              }
-            } else {
-              for (let p of (await Bot.HandleURL(i.text.trim()))) {
-                p.type === 'image' ? addImage(await this.getImage(p.file, e)) : addText(p.text)
-              }
+        case 'forward': {
+          const value = String(i.text ?? '').replaceAll('@everyone', 'everyone').trim()
+          if (!value) break
+          if ([1, 4].includes(Number(e.bot.config.markdown.type))) {
+            for (const part of this.HandleURL(value)) {
+              part.type === 'button' ? button.push(part) : addText(part.text || '')
+            }
+          } else {
+            for (const part of await Bot.HandleURL(value)) {
+              if (part.type === 'image') await addImage(part.file)
+              else addText(part.text || '')
             }
           }
           break
-        case 'at':
-          if (e.bot.config.markdown.type) {
-            if ((i.qq || i.id) === 'all') {
-              addText('@everyone')
-            } else {
-              let qq
-
-              if (Bot.QQToOpenid) {
-                try {
-                  qq = await Bot.QQToOpenid(i.qq || i.id, e)
-                  addText(`<@${qq}>`)
-                  break
-                } catch { }
-              }
-
-              qq = String(i.qq || i.id).trim().split('-')
-              qq = qq[1] || qq[0]
-              addText(`<@${qq}>`)
-            }
+        }
+        case 'at': {
+          const target = i.qq || i.id || i.user_id
+          if (!target) break
+          const userId = target === 'all' ? 'all' : await this.resolveId(target, e, 'user')
+          if (Number(e.bot.config.markdown.type)) {
+            addText(userId === 'all' ? '@everyone' : `<@${userId}>`)
+          } else {
+            message.push({ type: 'at', user_id: userId })
           }
           break
+        }
         case 'image':
-          addImage(await this.getImage(i?.url || i.file, e))
+          await addImage(i.url || i.file)
+          break
+        case 'file':
+        case 'audio':
+          message.push({ ...i, file: await Bot.FormatFile(i.url || i.file) })
           break
         case 'video':
           message.push(await this.getVideo(i?.url || i.file))
@@ -434,33 +561,27 @@ export default class adapterQQBot {
     }
 
     /** 消息次数 */
-    if (text.length) try { common.MsgTotal(this.id, 'QQBot') } catch { }
-    if (image.length) try { common.MsgTotal(this.id, 'QQBot', 'image') } catch { }
+    if (text.length) common.MsgTotal(this.id, 'QQBot').catch(() => {})
+    if (image.length) common.MsgTotal(this.id, 'QQBot', 'image').catch(() => {})
 
     /** 浅拷贝一次消息为普通消息，用于模板发送失败重发 */
-    if (e.bot.config.markdown.type) {
-      /** 拷贝源消息 */
-      const copyMessage = JSON.parse(JSON.stringify(message))
-      const copyImage = JSON.parse(JSON.stringify(image))
-      if (text.length) copyMessage.push({ type: 'text', text: text.join('') })
-      if (copyImage.length) copyMessage.push(copyImage.shift())
-      if (copyImage.length) normalMsg.push(...copyImage)
-      if (button.length) copyMessage.push(...button)
-      /** 合并为一个数组 */
-      normalMsg = copyMessage.length ? [copyMessage, ...normalMsg] : normalMsg
+    if (Number(e.bot.config.markdown.type)) {
+      const fallback = message.filter(item => !['markdown', 'button', 'keyboard'].includes(item.type))
+      if (text.length) fallback.push({ type: 'text', text: text.join('') })
+      if (image.length) fallback.push(image[0])
+      if (fallback.length) normalMsg = [fallback, ...image.slice(1)]
     }
 
-    switch (e.bot.config.markdown.type) {
+    switch (mode) {
       /** 关闭 */
       case 0:
-      case '0':
+      default:
         if (text.length) message.push({ type: 'text', text: text.join('') })
         if (image.length) message.push(image.shift())
         if (image.length) Pieces.push(...image)
         break
       /** 全局，不发送原消息 */
       case 1:
-      case '1':
         /** 返回数组，无需处理，直接发送即可 */
         if (image.length) {
           Pieces.push([...(await this.markdown(e, text.length ? [{ type: 'text', text: text.join('\n') }, image.shift()] : [image.shift()])), ...button])
@@ -473,7 +594,6 @@ export default class adapterQQBot {
         break
       /** 正则模式，遍历插件，按需替换发送 */
       case 2:
-      case '2':
         try {
           /** 先走一遍按钮正则，匹配到按钮则修改为markdown */
           const button = await this.button(e)
@@ -497,7 +617,6 @@ export default class adapterQQBot {
         break
       /** 原样发送并遍历插件，自动补发一条按钮模板消息 */
       case 3:
-      case '3':
         if (text.length) message.push({ type: 'text', text: text.join('') })
         if (image.length) message.push(image.shift())
         if (image.length) Pieces.push(...image)
@@ -520,7 +639,6 @@ export default class adapterQQBot {
         }
         break
       case 4:
-      case '4':
         try {
           if (Bot.ContentToMarkdown && content.length) {
             Pieces.push(...await Bot.ContentToMarkdown(e, content, button))
@@ -538,19 +656,30 @@ export default class adapterQQBot {
               button.length = 0
             }
           }
-        } catch (_err) {
-          console.error(_err)
-          if (text.length) message.push({ type: 'text', text: text.join('') })
-          if (image.length) message.push(image.shift())
-          if (image.length) Pieces.push(...image)
+        } catch {
+          lain.warn(this.id, '自定义 Markdown 转换失败，改用普通消息')
         }
+        if (!Pieces.length && normalMsg.length) return { Pieces: normalMsg, reply, normalMsg: [] }
         break
     }
 
     if (button.length) message.push(...button)
+    const parts = []
+    let part = []
+    let hasMedia = false
+    for (const segment of message) {
+      const media = ['image', 'file', 'video', 'audio'].includes(segment.type)
+      if (media && hasMedia) {
+        parts.push(part)
+        part = []
+      }
+      if (media) hasMedia = true
+      part.push(segment)
+    }
+    if (part.length) parts.push(part)
 
     /** 合并为一个数组 */
-    return { Pieces: message.length ? [message, ...Pieces] : Pieces, reply, normalMsg }
+    return { Pieces: [...parts, ...Pieces], reply, normalMsg }
   }
 
   /** 处理图片 */
@@ -705,121 +834,80 @@ export default class adapterQQBot {
     }
   }
 
-  /** 发送好友消息 */
-  async sendFriendMsg(userId, data) {
-    userId = userId.split('-')?.[1] || userId
-    /** 构建一个普通e给按钮用 */
-    let e = {
-      bot: Bot[this.id],
-      user_id: userId,
-      message: common.array(data)
-    }
-
-    e.message.forEach(i => { if (i.type === 'text') e.msg = (e.msg || '') + (i.text || '').trim() })
-    const { Pieces, reply } = await this.getQQBot(data, e)
+  async resolveId(id, event, type) {
     if (Bot.QQToOpenid) {
       try {
-        userId = await Bot.QQToOpenid(userId, e, 'user')
-      } catch { }
+        const resolved = await Bot.QQToOpenid(id, event, type)
+        if (resolved) return this.openId(resolved)
+      } catch {}
     }
-    Pieces.forEach(i => {
-      if (reply) i = Array.isArray(i) ? [...i, reply] : [i, reply]
-      this.sdk.sendPrivateMessage(userId, i, this.sdk)
-      logger.debug('发送主动好友消息：', JSON.stringify(i))
-      this.send_count()
-    })
+    return this.openId(id)
   }
 
-  /** 发送群消息 */
-  async sendGroupMsg(groupID, data) {
-    /** 构建一个普通e给按钮用 */
-    let e = {
+  sendFriendMsg(userId, data, source) {
+    return this.sendActive('user', userId, data, source)
+  }
+
+  sendGroupMsg(groupId, data, source) {
+    return this.sendActive('group', groupId, data, source)
+  }
+
+  async sendActive(type, id, data, source) {
+    const group = type === 'group'
+    const message = common.array(data)
+    const event = {
       bot: Bot[this.id],
-      group_id: groupID,
-      user_id: 'QQBot',
-      message: common.array(data)
+      group_id: group ? this.localId(id) : undefined,
+      user_id: group ? 'QQBot' : this.localId(id),
+      message,
+      msg: message.filter(item => item.type === 'text').map(item => item.text).join('').trim()
     }
-
-    e.message.forEach(i => { if (i.type === 'text') e.msg = (e.msg || '') + (i.text || '').trim() })
-    const { Pieces, reply } = await this.getQQBot(data, e)
-    /** 获取正确的id */
-    if (Bot.QQToOpenid) {
-      try {
-        groupID = await Bot.QQToOpenid(groupId, e, 'group')
-      } catch {
-        groupID = groupID.split('-')[1] || groupID.split('-')[0] || groupID
-      }
-    }
-
-    Pieces.forEach(i => {
-      if (reply) i = Array.isArray(i) ? [...i, reply] : [i, reply]
-      this.sdk.sendGroupMessage(groupID, i, this.sdk)
+    const { Pieces, reply } = await this.getQQBot(data, event)
+    const target = await this.resolveId(id, event, type)
+    const context = source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id })
+    let result
+    for (const piece of Pieces) {
+      const payload = reply ? [reply, ...[piece].flat()] : piece
+      result = group
+        ? await this.sdk.sendGroupMessage(target, payload, context)
+        : await this.sdk.sendPrivateMessage(target, payload, context)
       this.send_count()
-      logger.debug('发送主动群消息：', JSON.stringify(i))
-    })
+    }
+    return this.returnResult(result)
   }
 
-  /** 快速回复 */
-  async sendReplyMsg(e, msg) {
+  async sendReplyMsg(e, msg, quote = false) {
     if (typeof msg === 'string' && msg.includes('歌曲分享失败：')) return false
-    let res
-    const { Pieces, normalMsg } = await this.getQQBot(msg, e)
-
-    for (const i in Pieces) {
-      if (!Pieces[i] || Object.keys(Pieces[i]).length === 0) continue
-      let { ok, data } = await this.sendMsg(e, Pieces[i])
-      if (ok) { res = data; continue }
-
-      /** 错误文本处理 */
-      data = data.match(/code\(\d+\): .*/)?.[0] || data
-
-      /** 模板转普通消息并终止发送剩余消息 */
-      if (Bot[this.id].config.markdown.type) {
-        let val
-        for (const p of normalMsg) try { val = await this.sendMsg(e, p) } catch { }
-        if (val.ok) {
-          return this.returnResult(val.data)
-        } else {
-          /** 发送错误消息告知用户 */
-          const val = await this.sendMsg(e, data)
-          return this.returnResult(val.data)
-        }
+    const { Pieces, normalMsg, reply } = await this.getQQBot(msg, e)
+    const reference = reply || (quote && { type: 'reply', id: e.message_id })
+    let result
+    for (const [index, piece] of Pieces.entries()) {
+      try {
+        result = await this.sendMsg(e, piece, reference)
+      } catch (error) {
+        if (!normalMsg.length || ![piece].flat().some(item => item.type === 'markdown')) throw error
+        lain.warn(this.id, 'Markdown 发送失败，尝试普通消息')
+        for (const fallback of normalMsg.slice(index)) result = await this.sendMsg(e, fallback, reference)
+        break
       }
     }
-
-    return this.returnResult(res)
+    return this.returnResult(result)
   }
 
-  /** 发送消息 */
-  async sendMsg(e, msg) {
-    try {
-      this.send_count()
-      logger.debug('发送回复消息：', JSON.stringify(msg))
-      msg = Array.isArray(msg) ? [{ type: 'reply', id: e.message_id }, ...msg] : [{ type: 'reply', id: e.message_id }, msg]
-      if (!e.friend) {
-        return { ok: true, data: await this.sdk.sendGroupMessage(e.data.group_id, msg, this.sdk) }
-      } else {
-        return { ok: true, data: await this.sdk.sendPrivateMessage(e.data.user_id, msg, this.sdk) }
-      }
-    } catch (err) {
-      const error = err.message || err
-      common.error(e.self_id, error)
-      return { ok: false, data: error }
-    }
+  async sendMsg(e, msg, reference) {
+    const message = reference ? [reference, ...[msg].flat()] : msg
+    const source = reference?.event_id ? { event_id: reference.event_id } : { id: e.message_id }
+    const result = e.message_type === 'group'
+      ? await this.sdk.sendGroupMessage(this.openId(e.group_id), message, source)
+      : await this.sdk.sendPrivateMessage(this.openId(e.user_id), message, source)
+    this.send_count()
+    return result
   }
 
-  /** 返回结果 */
   returnResult(res) {
-    const { timestamp } = res
-    const time = (new Date(timestamp)).getTime()
-    res = {
-      ...res,
-      rand: 1,
-      time,
-      message_id: res?.id
-    }
-    common.debug('Lain-plugin', res)
-    return res
+    if (!res) return res
+    const time = res.timestamp ? new Date(res.timestamp).getTime() : Date.now()
+    return { ...res, rand: 1, time, message_id: res.id || res.message_id }
   }
 
   /** 转换文本中的URL为图片 */
@@ -830,7 +918,7 @@ export default class adapterQQBot {
     let urls = Bot.getUrls(msg, Cfg.WhiteLink)
 
     urls.forEach(link => {
-      message.push(...Bot.Button([{ link }]), 1)
+      message.push(...Bot.Button([{ link }]))
       msg = msg.replace(link, '[链接(请点击按钮查看)]')
       msg = msg.replace(link.replace(/^http:\/\//g, ''), '[链接(请点击按钮查看)]')
       msg = msg.replace(link.replace(/^https:\/\//g, ''), '[链接(请点击按钮查看)]')

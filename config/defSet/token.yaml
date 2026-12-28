@@ -2,11 +2,15 @@
 default:
   "default":
     model: 0                              # 0-全部启用  1-仅启用QQ频道  2-仅启用QQ群Bot  3-不启用
-    appid: "default"                    # 开发者ip
+    appid: "default"                      # AppID
     sandbox: false                        # 沙盒  true-开启  false-关闭
     allMsg: true                          # QQ频道接收全部消息  true-私域  false-公域
-    token:                                # 机器人令牌
-    secret:                               # 机器人密钥
+    secret:                               # AppSecret
+    mode: websocket
+    port: 8080
+    path: /qqbot/webhook
+    newapi: false                         # 使用新版 OpenAPI 域名 api.bot.qq.com
+    intents: []                           # 额外事件订阅（需先在开放平台开通权限）
     maxRetry: 10                          # 重连次数
     markdown:                             # QQBot高阶能力
       id:                                 # 模板ID
@@ -21,5 +25,3 @@ default:
       Tips-GroupId:                       # QQ群Bot => 防倒卖提示中的QQ群号
 
 token:
-
-  
