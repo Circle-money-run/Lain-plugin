@@ -26,32 +26,43 @@ async function Kook_start () {
   }
 }
 
-async function QQBot_start (cfgList) {
-  if (cfgList.length) {
-    cfgList.forEach(async bot => {
-      if (bot.model == 0 || bot.model == 2) {
-        try {
-          const SDK = new QQSDK(bot)
-          await SDK.start()
-          await new QQBot(SDK.sdk)
-          await new QQGuild(SDK.sdk)
-        } catch (err) {
-          logger.debug(err)
-          lain.error('Lain-plugin', `QQBot [${bot.appid}] 启动失败`, err?.data || err?.message || err)
-        }
-      }
-      if (bot.model == 1) {
-        try {
-          const SDK = new QQSDK(bot)
-          await SDK.start()
-          await new QQGuild(SDK.sdk)
-        } catch (err) {
-          logger.debug(err)
-          lain.error('Lain-plugin', `QQGuild [${bot.appid}] 启动失败`, err?.data || err?.message || err)
-        }
-      }
-    })
+const qqClients = new Map()
+const connecting = new Map()
+
+async function connectQQBot (bot, force) {
+  const id = String(bot.appid)
+  const model = Number(bot.model ?? 0)
+  const previous = qqClients.get(id)
+  if (previous) {
+    if (!force && (previous.config.mode === 'webhook' || [0, 1].includes(previous.sdk.ws?.readyState))) return
+    await previous.stop()
+    qqClients.delete(id)
   }
+  if (![0, 1, 2].includes(model)) return
+  const client = new QQSDK(bot)
+  try {
+    const info = await client.start(WebSocket)
+    const adapters = []
+    if (model !== 1) adapters.push(new QQBot(client.sdk))
+    if (model !== 2) adapters.push(new QQGuild(client.sdk))
+    await Promise.all(adapters.map(adapter => adapter.StartBot(info)))
+    qqClients.set(id, client)
+    return true
+  } catch (error) {
+    await client.stop()
+    lain.error('Lain-plugin', `QQBot [${id}] 启动失败`, error.message)
+    return false
+  }
+}
+
+async function QQBot_start (cfgList = Object.values(Cfg.getToken()), force = false) {
+  const accounts = new Map(cfgList.map(bot => [String(bot.appid), bot]))
+  return Promise.all([...accounts].map(([id, bot]) => {
+    if (!connecting.has(id)) {
+      connecting.set(id, connectQQBot(bot, force).finally(() => connecting.delete(id)))
+    }
+    return connecting.get(id)
+  }))
 }
 
 async function WeChat_start () {

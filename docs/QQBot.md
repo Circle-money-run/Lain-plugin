@@ -1,64 +1,61 @@
  ![Visitor Count](https://profile-counter.glitch.me/Zyy955-Lain-plugin/count.svg)
 
-# 请勿轻信任何人的出售官方Bot，吃相别太难看。
+# QQBot 与 QQ 频道
 
-## 1.获取QQ机器人
+适配器使用 `@windtrace/qq-group-bot`。更新后在云崽根目录运行 `pnpm install --filter lain-plugin`，然后重启。已有配置会保留，请确认每个启用的账号都配置了 AppID 和 AppSecret。旧版静态 Token 无法单独完成鉴权。
 
-前往 [QQ开放平台](https://q.qq.com/) -> 登录(企业) -> 应用管理 -> 创建机器人 -> 创建完成
+## 账号配置
 
-前往应用管理 -> 选择你注册的机器人 -> 开发 -> 开发设置 -> 获取`AppID(机器人ID)`、`Token(机器人令牌)`、`AppSecret(机器人密钥)`。
+在本地编辑 `plugins/Lain-plugin/config/config/token.yaml`。在现有 `token` 下添加账号，保留其他账号。下例仅含占位符，填写后保持 AppID 键名和 `appid` 一致。请勿把实际密钥发到聊天、日志或版本库。
 
-感谢 **@云** 提供的bot测试。目前QQbot仅对企业用户开放，个人开发者很难申请
-
-## 2.机器人指令配置
-
-如果你没有在登录QQ，可以在控制台使用 [标准输入](./stdin.md) 来执行指令，直接像QQ一样输入指令！
-
-添加机器人(删除机器人同理)：**是=1 否=0**
-```
-// 请认真查看例子中的说明
-#QQBot设置 沙盒:私域:机器人ID:机器人令牌:机器人密钥
-```
-Webhook
-```
-#QQBot设置 沙盒:私域:机器人ID:机器人令牌:机器人密钥:webhook:端口号:/webhook
-```
-查看机器人：
-```
-#QQBot账号
+```yaml
+token:
+  "APP_ID":
+    appid: "APP_ID"
+    secret: "APP_SECRET"
+    model: 2
+    mode: websocket
+    sandbox: false
+    allMsg: false
+    newapi: false
+    intents: []
+    markdown:
+      type: 0
+    other:
+      Prefix: true
 ```
 
-## 使用例子
+- `model` 为 0 时同时启用群聊、单聊和频道，为 1 时只启用频道和频道私信，为 2 时只启用群聊和单聊，为 3 时停用账号。
+- `allMsg` 决定频道使用私域或公域消息订阅，`sandbox` 控制沙箱。启用 `newapi` 可切换到 `api.bot.qq.com`。
+- WebSocket 额外事件在权限开通后加入 `intents`。互动按钮用 `INTERACTION`，消息审核用 `MESSAGE_AUDIT`，论坛用 `OPEN_FORUMS_EVENTS` 或 `FORUMS_EVENTS`。Webhook 事件在开放平台勾选。
+- 用 `#QQBot账号` 查看账号，用 `#Lain重连QQBot` 启动新增或已离线的账号。修改连接参数后可用 `#Lain强制重连QQBot`。删除账号后请重启。以上命令限主人使用。
+- 兼容原来的 `#QQBot设置`、`#QQ群设置` 和 `#QQ频道设置` 命令。对已存在的 AppID 再发设置命令会删除该账号配置。建议直接在本地文件中修改。
 
-<details><summary>展开/收起</summary>
+## Webhook
 
-是否沙盒：`否`
+将账号的 `mode` 设为 `webhook`，并在同一级配置 `port: 8080` 和 `path: /qqbot/webhook`。监听地址沿用 `Config-Server.yaml` 的 `host`，默认只监听本机。端口与插件 HTTP 服务相同时复用该服务。多个账号可共享同一端口和路径。
 
-是否私域：`是`
+在开放平台配置指向该路径的 HTTPS 回调地址。反向代理需原样转发请求体及 `X-Bot-Appid`、`X-Signature-Ed25519` 和 `X-Signature-Timestamp` 请求头。服务处理地址验证并校验事件签名，拒绝时间差超过五分钟的回调，请保持服务器时钟同步。Webhook 账号不会额外建立 WebSocket 连接。
 
-AppID(机器人ID)：`123456789`
+## 适配器接口
 
-Token(机器人令牌)：`abcdefghijklmnopqrstuvwxyz123456`   // 目前该配置sdk已废除，但是目前本插件还会保留一段时间。
+群聊和单聊的云崽 ID 使用 `AppID-OpenID`，子频道使用 `qg_频道ID-子频道ID`。通过 `e.bot.api` 直接调用 SDK 时传平台原始 ID。各项操作仍受机器人权限、账号身份和平台限制约束。
 
-AppSecret(机器人密钥)：`abcdefghijklmnopqrstuvwxyz`
+| 场景 | 调用方式 |
+| --- | --- |
+| 回复与撤回 | `e.reply(msg)` 携带原消息 ID，`e.reply(msg, true)` 额外显示引用。用返回的 `message_id` 调用 `e.group.recallMsg(id)` 或 `e.friend.recallMsg(id)` |
+| 群成员 | `e.group.getMemberMap()`、`e.group.pickMember(userId).getInfo()`、`e.group.muteMember(userId, seconds)`、`e.group.unmuteMember(userId)`、`e.group.kickMember(userId, addToBlacklist)` |
+| 群管理 | `e.group.getBotInfo()`、`getMuteState()`、`getMemberBlackList()`、`changeMemberBlackList(op, users)`、`getRequestList()`、`getAnnouncements()` |
+| 入群申请 | 监听 `request.group.add`，调用 `e.approve(true)` 或 `e.approve(false, reason, addToBlacklist)`。适配器不会自动审批 |
+| 私聊 | `e.sendInputNotify(seconds)`、`e.replyStream(text, { chunkSize: 40, delay: 100 })`。分片间隔单位为毫秒 |
+| 互动按钮 | 监听 `notice.group.action`、`notice.friend.action` 或 `notice.guild.action`。用 `e.replyAction(code)` 回执，用 `e.reply(msg)` 发送消息 |
+| 素材与分享 | `e.bot.uploadMediaImage(file, name)`、`e.bot.getMediaImages()`、`e.bot.deleteMediaImage(id)`、`e.bot.getGenerateUrl(data)` |
+| 频道 | `e.pin()`、`e.reaction(type, id)`、`e.group.setMemberRole(userId, roleId, enabled)`、`e.group.muteAll(enabled, seconds)` |
+| 频道私信 | 在已有私信中直接 `e.reply(msg)`，新建会话用 `e.bot.sendPrivateMsg(groupId, userId, msg)` |
 
+QQ群全体禁言、设置管理员、改名片、设置头衔、主动退群和主动戳一戳仍未提供。频道的身份组与群管理员分开管理。
 
-- 3个指令，3选1
-- `#QQBot设置`  => 同时接频道、群
-- `#QQ群设置`   => 只连接群
-- `QQ频道设置`  => 只连接频道
-
-添加群机器人：
-```
-#QQ群设置 0:1:123456789:abcdefghijklmnopqrstuvwxyz123456:abcdefghijklmnopqrstuvwxyz
-```
-
-删除群机器人：
-```
-#QQ群设置 0:1:123456789:abcdefghijklmnopqrstuvwxyz123456:abcdefghijklmnopqrstuvwxyz
-```
-
-</details>
+参考 [QQ 机器人接入指南](https://bot.q.qq.com/wiki/develop/api-v2/)、[事件订阅与通知](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)、[消息收发](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html) 和 [Yunzai-QQBot-Plugin](https://gitee.com/wind-trace-typ/Yunzai-QQBot-Plugin)。
 
 ## 其他
 
@@ -78,7 +75,7 @@ PS:目前默认直接将ip配置为0.0.0.0
 ```
 #QQBot设置前缀关闭
 ```
-或者编辑 [config/token.yaml](../config/token.yaml) 配置文件，关闭将 `/` 转换为 `#`
+或者在 `config/config/token.yaml` 的对应账号下设置 `other.Prefix: false`，关闭将 `/` 转换为 `#`。
 
 
 <details><summary>方法1图床编写参考</summary>

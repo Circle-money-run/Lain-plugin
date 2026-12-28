@@ -13,6 +13,7 @@ class WebSocket {
   constructor () {
     this.count = 0
     this.port = Cfg.port
+    this.host = Cfg.Server.host || '127.0.0.1'
     this.path = {
       '/Shamrock': shamrock,
       '/ComWeChat': ComWeChat,
@@ -34,6 +35,7 @@ class WebSocket {
     lain.Files = new Map()
     /** 创建Express应用程序 */
     const app = express()
+    this.app = app
     /** 创建HTTP服务器 */
     this.Server = createServer(app)
 
@@ -52,7 +54,7 @@ class WebSocket {
       })
     })
 
-    this.Server.listen(this.port, Cfg.Server.host || '127.0.0.1', () => this.log())
+    this.Server.listen(this.port, this.host, () => this.log())
 
     /** 捕获错误 */
     this.Server.on('error', async (error) => {

@@ -1,8 +1,7 @@
 import lodash from 'lodash'
 import MiaoCfg from '../../../../lib/config/config.js'
-import loader from '../../../../lib/plugins/loader.js'
+import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
 import common from '../../lib/common/common.js'
-import Cfg from '../../lib/config/config.js'
 import { faceMap } from '../../model/shamrock/face.js'
 
 export default class adapterQQGuild {
@@ -14,32 +13,17 @@ export default class adapterQQGuild {
     this.config = sdk.config
     /** 开发者id */
     this.id = `qg_${this.config.appid}`
-    /** 监听事件 */
-    this.StartBot()
   }
 
-  async StartBot() {
-    this.sdk.on('message.guild', async (data) => {
-      data = await this.GroupMessage(data)
-      data && Bot.emit('message', data)
-    })
-    this.sdk.on('message.private.direct', async (data) => {
-      data = await this.GroupMessage(data, 'friend')
-      data && Bot.emit('message', data)
-    })
-
-    // 有点怪 先简单处理下
-    let id, avatar, username
-    try {
-      const info = await this.sdk.getSelfInfo()
-      id = info.id
-      avatar = info.avatar
-      username = info.username
-    } catch {
-      id = this.id
-      avatar = 'https://cdn.jsdelivr.net/gh/Zyy955/imgs/img/202402020757587.gif'
-      username = 'QQGuild'
+  async StartBot({ id, avatar, username }) {
+    listen(this.sdk, 'message.guild', async data => Bot.emit('message', await this.GroupMessage(data)))
+    listen(this.sdk, 'message.private.direct', async data => Bot.emit('message', await this.GroupMessage(data, 'friend')))
+    for (const scene of ['guild', 'channel', 'forum', 'open_forum']) {
+      listen(this.sdk, `notice.${scene}`, data => this.emitNotice(data, scene))
     }
+    listen(this.sdk, 'notice.audit', data => {
+      if (!['friend', 'group'].includes(data.notice_type)) return this.emitNotice(data, 'audit')
+    })
 
     Bot[this.id] = {
       sdk: this.sdk,
@@ -48,6 +32,7 @@ export default class adapterQQGuild {
       avatar,
       adapter: 'QQGuild',
       uin: this.id,
+      api: sdkApi(this.sdk),
       tiny_id: id,
       fl: new Map(),
       gl: new Map(),
@@ -57,20 +42,27 @@ export default class adapterQQGuild {
       nickname: username,
       stat: { start_time: Date.now() / 1000, recv_msg_cnt: 0 },
       apk: Bot.lain.adapter.QQGuild.apk,
-      version: Bot.lain.adapter.QQGuild.version,
+      version: { ...Bot.lain.adapter.QQGuild.version, id: this.config.allMsg ? '私域' : '公域' },
       getFriendMap: () => Bot[this.id].fl,
+      getFriendList: async () => [...Bot[this.id].fl.keys()],
+      getFriendArray: async () => [...Bot[this.id].fl.values()],
       getGroupList: () => Bot[this.id].gl,
-      getGuildList: () => Bot[this.id].tl,
+      getGroupArray: () => [...Bot[this.id].gl.values()],
       readMsg: async () => common.recvMsg(this.id, 'QQGuild', true),
       MsgTotal: async (type) => common.MsgTotal(this.id, 'QQGuild', type, true),
       pickGroup: (groupID) => this.pickGroup(groupID),
       pickUser: (userId) => this.pickFriend(userId),
       pickFriend: (userId) => this.pickFriend(userId),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
-      getGroupMemberInfo: (group_id, user_id) => Bot.getGroupMemberInfo(group_id, user_id)
+      pickMember: (groupId, userId) => this.pickMember(groupId, userId),
+      getGroupMemberInfo: (groupId, userId) => this.getGuildMemberInfo(groupId, userId),
+      getGroupMemberList: (groupId) => this.sdk.getGuildMemberList(this.channelIds(groupId).guildId),
+      getGuildList: () => this.sdk.getGuildList(),
+      getChannelList: (guildId) => this.sdk.getChannelList(this.channelIds(guildId).guildId),
+      sendPrivateMsg: (group_id, user_id, msg) => this.sendFriendMsg(group_id, user_id, msg),
+      sendGroupMsg: (group_id, msg) => this.sendGroupMsg(group_id, msg)
     }
 
-    if (!this.config.allMsg) Bot[this.id].version.id = '公域'
     if (!Bot.adapter.includes(String(this.id))) Bot.adapter.push(String(this.id))
 
     /** 重启 */
@@ -78,162 +70,228 @@ export default class adapterQQGuild {
     return lain.info(this.id, `QQGuild：[${username}(${this.id})] 连接成功!`)
   }
 
-  async gmlList(type = 'gl') {
-
-  }
-
   async GroupMessage(e, friend) {
-    let { self_id: _tiny_id, bot: _bot, ...data } = e
-    const { guild_id, channel_id, member, author, src_guild_id } = e
-    const { id: userId, username: nickname, avatar } = author
-
-    const group_id = `qg_${guild_id}-${channel_id}`
-    const user_id = `qg_${userId}`
-
-    const is_owner = member.roles && (member.roles.includes('4') || false)
-    const is_admin = member.roles && (member.roles.includes('2') || false)
-    const role = is_owner ? 'owner' : (is_admin ? 'admin' : 'member')
-    const group_name = await this.getGroupName(src_guild_id || guild_id, channel_id, friend)
+    const data = makeEvent(e, this.id)
+    const guildId = e.src_guild_id || e.guild_id
+    const groupId = `qg_${guildId}-${e.channel_id}`
+    const userId = `qg_${e.author?.id || e.user_id}`
+    const roles = e.member?.roles?.map(String) || []
+    const role = roles.includes('4') ? 'owner' : roles.includes('2') ? 'admin' : 'member'
 
     data.data = e
-    data.uin = this.id
-    data.adapter = 'QQGuild'
-    data.user_id = user_id
-    data.group_id = group_id
+    data.user_id = userId
     data.sub_type = friend || 'normal'
     data.message_type = friend ? 'private' : 'group'
-    data.time = data.timestamp
-    data.atme = false
-    data.atall = false
-    data.self_id = this.id
-    /** 这些字段还需要补充 */
-    data.group_name = group_name
-    data.group = { ...this.pickGroup(group_id) }
+    data.time = noticeTime(e)
+    data.group_name = await this.getGroupName(guildId, e.channel_id, friend)
     data.sender = {
       ...data.sender,
-      user_id,
-      nickname,
-      sub_id: 0,
-      card: '',
-      sex: 'unknown',
-      age: 0,
-      area: '',
-      level: 1,
-      role,
-      title: ''
+      user_id: userId,
+      nickname: e.author?.username || data.sender?.nickname || userId,
+      card: e.member?.nick || '',
+      role
     }
-    data.reply = async (msg, quote) => await this.sendReplyMsg(data, msg, quote)
-    data.member = {
-      card: '', // 名片
-      client: '', // 客户端对象
-      dm: false, // 是否是私聊
-      group: { ...this.pickGroup(group_id) },
-      group_id, // 群号
-      info: { ...data.sender }, // 群员资料
-      is_admin, // 是否是管理员
-      is_friend: false, // 是否是好友
-      is_owner, // 是否是群主
-      mute_left: 0, // 禁言剩余时间
-      target: user_id, // 目标
-      title: '', // 头衔
-      user_id, // 用户ID
-      getAvatarUrl: () => avatar,
-      kick: async () => await this.kick(),
-      mute: async () => await this.mute(),
-      recallMsg: async () => await data.recall(),
-      sendMsg: async (msg, quote) => await data.reply(msg, quote),
-      setAdmin: async () => await this.setAdmin()
-    }
-    let { message, raw_message, log_message, ToString } = await this.getMessage(data.message)
-    data.message = message
-
-    if (Bot[this.id].config.other.Prefix) {
-      data.message.some(msg => {
-        if (msg.type === 'text') {
-          msg.text = this.hasAlias(msg.text, data)
-          return true
-        }
-        return false
+    data.reply = (msg, quote) => this.sendReplyMsg(data, msg, quote)
+    if (friend) {
+      data.friend = this.pickFriend(userId, e.guild_id)
+      data.recall = (hidetip = false) => data.friend.recallMsg(e.message_id, hidetip)
+      cacheContact(this.id, 'fl', userId, { ...data.sender, guild_id: e.guild_id, avatar: e.author?.avatar })
+    } else {
+      data.group_id = groupId
+      data.group = this.pickGroup(groupId)
+      data.recall = (hidetip = false) => data.group.recallMsg(e.message_id, hidetip)
+      data.pin = () => data.group.pin(e.message_id)
+      data.reaction = (type, id) => this.sdk.reactionGuildMessage(e.channel_id, e.message_id, type, id)
+      data.deleteReaction = (type, id) => this.sdk.deleteGuildMessageReaction(e.channel_id, e.message_id, type, id)
+      data.getReactionMembers = (type, id) => this.sdk.getGuildMessageReactionMembers(e.channel_id, e.message_id, type, id)
+      data.member = this.member(groupId, userId, {
+        group: data.group, info: data.sender, avatar: e.author?.avatar, card: data.sender.card,
+        is_owner: role === 'owner', is_admin: role !== 'member',
+        recallMsg: () => data.recall(), sendMsg: data.reply
       })
     }
-
-    data.raw_message = raw_message
-    data.toString = () => ToString
-
-    lain.info(this.id, `<${friend ? '私信' : '频道'}:${group_name}(${group_id})><用户:${nickname}(${user_id})> -> ${log_message}`)
+    const parsed = await this.getMessage(e.message)
+    data.message = parsed.message
+    if (data.bot.config.other?.Prefix) {
+      const firstText = data.message.find(segment => segment.type === 'text')
+      if (firstText) firstText.text = this.hasAlias(firstText.text, data)
+    }
+    data.raw_message = parsed.raw_message
+    data.toString = () => parsed.ToString
+    lain.info(this.id, `<${friend ? '私信' : '频道'}:${data.group_name}><用户:${userId}> -> ${parsed.log_message}`)
     return data
   }
 
-  /** 获取群名称 */
   async getGroupName(guildId, channelId, friend) {
-    const group_id = `qg_${guildId}-${channelId}`
-    let group_name = Bot.gl.get(group_id)
-    if (group_name) return group_name.group_name
-    const guild = await this.sdk.getGuildInfo(guildId)
-    group_name = guild.guild_name
-    if (friend) {
-      group_name = `来自"${group_name}"频道`
-
-      /** 一个子频道为一个群 */
-      Bot.gl.set(group_id, { group_name })
-      Bot[this.id].gl.set(group_id, { group_name })
-    } else {
-      let data = await this.sdk.getChannelInfo(channelId)
-      group_name = `${group_name}-${data.channel_name}`
-
-      /** 一个子频道为一个群 */
-      Bot.gl.set(group_id, { ...data, group_name })
-      Bot[this.id].gl.set(group_id, { ...data, group_name })
+    const groupId = `qg_${guildId}-${channelId}`
+    const cache = Bot[this.id].gl
+    if (!friend && cache.get(groupId)?.group_name) return cache.get(groupId).group_name
+    try {
+      const guild = await this.sdk.getGuildInfo(guildId)
+      if (friend) return `来自「${guild.guild_name}」频道`
+      const channel = await this.sdk.getChannelInfo(channelId)
+      const groupName = `${guild.guild_name}-${channel.channel_name || channel.name || channelId}`
+      cacheContact(this.id, 'gl', groupId, { ...channel, group_id: groupId, group_name: groupName })
+      return groupName
+    } catch {
+      if (!friend) cacheContact(this.id, 'gl', groupId, { group_id: groupId })
+      return friend ? `qg_${guildId}` : groupId
     }
-
-    return group_name
   }
 
   /** 群对象 */
   pickGroup(groupID) {
+    const { guildId, channelId } = this.channelIds(groupID)
     return {
+      group_id: groupID,
       is_admin: false,
       is_owner: false,
-      recallMsg: async () => Promise.reject(new Error('QQ频道未支持')),
+      recallMsg: (msgId, hidetip = false) => this.sdk.recallGuildMessage(channelId, msgId, hidetip),
+      pin: (msgId) => this.sdk.pinChannelMessage(channelId, msgId),
+      unpin: (msgId) => this.sdk.unPinChannelMessage(channelId, msgId),
+      getPins: () => this.sdk.getChannelPins(channelId),
+      getMsg: (msgId) => this.sdk.getGuildMessage(channelId, msgId),
+      getRoles: () => this.sdk.getGuildRoles(guildId),
+      setMemberRole: (userId, roleId, enabled) => this.setGuildMemberRole(groupID, userId, roleId, enabled),
       sendMsg: async (msg) => await this.sendGroupMsg(groupID, msg),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
       getChatHistory: async () => [],
       pickMember: (userID) => this.pickMember(groupID, userID),
       /** 戳一戳 */
-      pokeMember: async (operatorId) => '',
+      pokeMember: async () => Promise.reject(new Error('QQ频道官方 API 暂不支持戳一戳')),
       /** 禁言 */
-      muteMember: async (groupId, userId, time) => Promise.reject(new Error('QQ频道未支持')),
+      muteMember: (userId, time = 120) => this.muteMember(guildId, this.openId(userId), time),
+      unmuteMember: userId => this.sdk.unMuteGuildMember(guildId, this.openId(userId)),
       /** 全体禁言 */
-      muteAll: async (type) => Promise.reject(new Error('QQ频道未支持')),
-      getMemberMap: async () => Promise.reject(new Error('QQ频道未支持')),
+      muteAll: async (type, seconds = 120) => type
+        ? this.sdk.muteGuild(guildId, seconds, this.muteEndTime(seconds))
+        : this.sdk.unMuteGuild(guildId),
+      getMemberMap: async () => {
+        const list = await this.sdk.getGuildMemberList(guildId)
+        const map = new Map()
+        for (const item of list || []) {
+          const id = item.member_id || item.user_id
+          if (id) map.set(`qg_${id}`, { ...item, user_id: `qg_${id}`, group_id: groupID, nickname: item.username })
+        }
+        Bot[this.id].gml.set(groupID, map)
+        return map
+      },
       /** 退群 */
-      quit: async () => Promise.reject(new Error('QQ频道未支持')),
+      quit: async () => Promise.reject(new Error('QQ频道官方 API 暂不支持主动退频道')),
       /** 设置管理 */
-      setAdmin: async (qq, type) => Promise.reject(new Error('QQ频道未支持')),
+      setAdmin: async () => Promise.reject(new Error('请使用频道身份组 API 管理权限')),
       /** 踢 */
-      kickMember: async (qq, rejectAddRequest = false) => Promise.reject(new Error('QQ频道未支持')),
+      kickMember: async (qq, addBlacklist = false) => this.sdk.kickGuildMember(guildId, this.openId(qq), addBlacklist),
       /** 头衔 **/
       setTitle: async (qq, title, duration) => Promise.reject(new Error('QQ频道未支持')),
       /** 修改群名片 **/
-      setCard: async (qq, card) => Promise.reject(new Error('QQ频道未支持'))
+      setCard: async (qq, card) => Promise.reject(new Error('QQ频道官方 API 暂不支持修改成员名片'))
     }
   }
 
   /** 好友对象 */
-  pickFriend(userId) {
+  pickFriend(userId, sessionId) {
+    const user = `qg_${this.openId(userId)}`
+    const session = () => sessionId || Bot[this.id].fl.get(user)?.guild_id
     return {
-      sendMsg: async (group_id, msg) => await this.sendFriendMsg(group_id, userId, msg),
-      makeForwardMsg: async (data) => await common.makeForwardMsg(data),
+      user_id: user,
+      sendMsg: (groupId, msg) => msg === undefined
+        ? this.sendDirect(session(), groupId)
+        : this.sendFriendMsg(groupId, user, msg),
+      recallMsg: (messageId, hidetip = false) => {
+        if (!session()) throw new Error('缺少频道私信会话 ID')
+        return this.sdk.recallDirectMessage(session(), messageId, hidetip)
+      },
+      makeForwardMsg: (data) => common.makeForwardMsg(data),
       getChatHistory: async () => [],
-            getAvatarUrl: async (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${userId.split('-')[1] || this.id}`
+      getAvatarUrl: () => Bot[this.id].fl.get(user)?.avatar
     }
   }
 
   pickMember(groupID, userID) {
-    return {
-      member: this.member(groupID, userID),
-                  getAvatarUrl: async (size = 0) => `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${userId.split('-')[1] || this.id}`
+    const member = this.member(groupID, userID)
+    return { ...member, member }
+  }
+
+  member(groupID, userID, data = {}) {
+    const { guildId } = this.channelIds(groupID)
+    const memberId = this.openId(userID)
+    const member = {
+      ...data,
+      group_id: groupID,
+      user_id: userID,
+      info: data.info || {},
+      is_admin: Boolean(data.is_admin),
+      is_owner: Boolean(data.is_owner),
+      getInfo: async () => this.sdk.getGuildMemberInfo(guildId, memberId),
+      getAvatarUrl: (size = 0) => data.avatar || `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${memberId}`,
+      kick: async (blacklist = false) => this.sdk.kickGuildMember(guildId, memberId, blacklist),
+      setAdmin: (roleId, enabled) => this.setGuildMemberRole(groupID, userID, roleId, enabled),
+      getPermissions: () => this.sdk.getChannelMemberPermission(this.channelIds(groupID).channelId, memberId),
+      setPermissions: permission => this.sdk.updateChannelMemberPermission(this.channelIds(groupID).channelId, memberId, permission),
+      mute: (time = 120) => this.muteMember(guildId, memberId, time),
+      unmute: async () => this.sdk.unMuteGuildMember(guildId, memberId)
     }
+    member._info = member.info
+    return member
+  }
+
+  async setGuildMemberRole(groupID, userID, roleId, enabled = true) {
+    const { guildId, channelId } = this.channelIds(groupID)
+    const memberId = this.openId(userID)
+    const channel = channelId ? { id: channelId } : {}
+    return enabled
+      ? this.sdk.updateGuildMemberRole(guildId, memberId, roleId, channel)
+      : this.sdk.deleteGuildMemberRole(guildId, memberId, roleId, channel)
+  }
+
+  muteMember(guildId, userId, seconds) {
+    return Number(seconds) === 0
+      ? this.sdk.unMuteGuildMember(guildId, userId)
+      : this.sdk.muteGuildMember(guildId, userId, seconds, this.muteEndTime(seconds))
+  }
+
+  muteEndTime(seconds) {
+    const duration = Number(seconds)
+    if (!Number.isFinite(duration) || duration < 0) throw new Error('禁言时长无效')
+    return Math.floor(Date.now() / 1000 + duration)
+  }
+
+  openId(id) {
+    return String(id ?? '').replace(/^qg_/, '')
+  }
+
+  channelIds(groupID) {
+    const value = this.openId(groupID)
+    const [guildId, channelId] = value.split('-')
+    return { guildId, channelId }
+  }
+
+  async getGuildMemberInfo(groupID, userID) {
+    const { guildId } = this.channelIds(groupID)
+    return this.sdk.getGuildMemberInfo(guildId, this.openId(userID))
+  }
+
+  async emitNotice(data, scene) {
+    const event = makeEvent(data, this.id)
+    event.post_type = 'notice'
+    event.notice_type = scene
+    event.time = noticeTime(data)
+    const channelId = data.channel_id || data.raw?.d?.channel_id
+    const userId = data.user_id || data.member_id || data.operator_id
+    if (userId) event.user_id = `qg_${this.openId(userId)}`
+    if (data.operator_id) event.operator_id = `qg_${this.openId(data.operator_id)}`
+    if (data.guild_id) {
+      event.group_id = `qg_${data.guild_id}${channelId ? '-' + channelId : ''}`
+      event.group = this.pickGroup(event.group_id)
+      if (userId) event.member = this.member(event.group_id, event.user_id)
+      if (channelId) {
+        const source = data.sub_type === 'action' ? { event_id: data.event_id } : {}
+        event.reply = msg => this.sendGroupMsg(event.group_id, msg, source)
+      }
+    }
+    Bot.emit(`notice.${scene}`, event)
+    Bot.emit('notice', event)
   }
 
   /** 处理消息事件 */
@@ -246,7 +304,7 @@ export default class adapterQQGuild {
     data.forEach(i => {
       switch (i.type) {
         case 'text':
-          message.push(i)
+          message.push({ ...i })
           raw_message.push(i.text)
           log_message.push(i.text)
           ToString.push(i.text)
@@ -254,14 +312,14 @@ export default class adapterQQGuild {
         case 'image':
           message.push(i)
           raw_message.push('[图片]')
-          log_message.push(`<图片:${i.url}>`)
-          ToString.push(`{image:${i.url}}`)
+          log_message.push(`<图片:${i.url || i.file}>`)
+          ToString.push(`{image:${i.url || i.file}}`)
           break
         case 'face':
           message.push(i)
-          raw_message.push(`[${faceMap[Number(i)] || '动画表情'}]`)
-          log_message.push(`<${faceMap[Number(i)] || `动画表情:${i}`}>`)
-          ToString.push(`{face:${i}}`)
+          raw_message.push(`[${faceMap[Number(i.id)] || '动画表情'}]`)
+          log_message.push(`<${faceMap[Number(i.id)] || `动画表情:${i.id}`}>`)
+          ToString.push(`{face:${i.id}}`)
           break
         case 'link':
           message.push(i)
@@ -269,31 +327,38 @@ export default class adapterQQGuild {
           log_message.push(`<link:${i.channel_id}>`)
           ToString.push(`{link:${i.channel_id}}`)
           break
-        case 'at':
-          message.push({ ...i, qq: `qg_${i.user_id}`, text: i.username })
-          raw_message.push(`@${i.username}`)
-          log_message.push(`<提及:qg_${i.user_id}(${i.username})>`)
+        case 'at': {
+          const id = i.user_id || i.qq
+          const qq = i.is_you ? this.id : id === 'all' ? 'all' : `qg_${id}`
+          message.push({ ...i, qq, id: qq, text: i.username || i.user_name || '' })
+          raw_message.push(`@${i.username || i.user_name || i.user_id}`)
+          log_message.push(`<提及:qg_${i.user_id}(${i.username || i.user_name || ''})>`)
           ToString.push(`{at:qg_${i.user_id}}`)
           break
+        }
         case 'markdown':
+          message.push(i)
           raw_message.push('[markdown]')
           log_message.push(`<markdown:${JSON.stringify(i)}>`)
           ToString.push(`{markdown:${JSON.stringify(i)}}`)
           break
         case 'button':
+          message.push(i)
           raw_message.push('[按钮]')
           log_message.push(`<按钮:${JSON.stringify(i?.buttons || i)}>`)
           ToString.push(`{button:${JSON.stringify(i?.buttons || i)}}`)
           break
         case 'ark':
+          message.push(i)
           raw_message.push(JSON.stringify(i))
           log_message.push(`<ark:${JSON.stringify(i)}>`)
           ToString.push(JSON.stringify(i))
           break
         default:
-          raw_message.push(JSON.stringify(i))
-          log_message.push(JSON.stringify(i))
-          ToString.push(JSON.stringify(i))
+          message.push(i)
+          raw_message.push(`[${i.type}]`)
+          log_message.push(`<${i.type}>`)
+          ToString.push(`{${i.type}}`)
           break
       }
     })
@@ -302,20 +367,11 @@ export default class adapterQQGuild {
   }
 
   /** 处理回复消息 */
-  async sendReplyMsg(data, msg, quote) {
-    let { Pieces, messageLog } = await this.getQQGuild(msg)
-    const info = data.message_type === 'group' ? '频道' : '私信'
-    lain.info(this.id, `<回复${info}:${data.group_name}(${data.group_id})> => ${messageLog}`)
-    for (const item of Pieces) {
-      try {
-        lain.debug(`发送回复${info}消息：`, JSON.stringify(item))
-        let res = await data.data.reply(item, quote)
-        res.message_id = res.id
-        lain.debug(`回复${info}消息返回：`, res)
-      } catch (error) {
-        console.error(error)
-      }
-    }
+  async sendReplyMsg(event, msg, quote) {
+    const source = { id: event.message_id }
+    return event.message_type === 'private'
+      ? this.sendDirect(event.data.guild_id, msg, source, quote)
+      : this.sendGroupMsg(event.group_id, msg, source, quote)
   }
 
   /** 转换message为sdk可接收的格式 */
@@ -328,19 +384,20 @@ export default class adapterQQGuild {
     const Pieces = []
     const messageLog = []
 
-    for (let i of data) {
+    for (const item of data) {
+      const i = { ...item }
       switch (i.type) {
         case 'text':
         case 'forward':
           if (String(i.text).trim()) {
             messageLog.push(i.text)
             for (let item of (await Bot.HandleURL(i.text.trim()))) {
-              item.type === 'image' ? image.push(item) : text.push(item.text)
+              item.type === 'image' ? image.push(item) : text.push(item.text || '')
             }
           }
           break
         case 'at':
-          i.user_id = (i.qq || i.id).replace('qg_', '')
+          i.user_id = this.openId(i.qq || i.id || i.user_id)
           message.push(i)
           messageLog.push(`<@:${i.qq || i.id}>`)
           break
@@ -350,8 +407,15 @@ export default class adapterQQGuild {
           messageLog.push(`<图片:${typeof i.file === 'string' ? i.file.replace(/base64:\/\/.*/, 'base64://...') : 'base64://...'}>`)
           break
         case 'video':
+          i.file = await Bot.FormatFile(i.url || i.file)
+          message.push(i)
+          messageLog.push(`<视频:${typeof i.file === 'string' ? i.file : 'buffer'}>`)
           break
         case 'record':
+          i.file = await Bot.FormatFile(i.file)
+          i.type = 'audio'
+          message.push(i)
+          messageLog.push('<语音>')
           break
         case 'reply':
           reply = i
@@ -363,12 +427,12 @@ export default class adapterQQGuild {
           break
         default:
           message.push(i)
-          messageLog.push(`<未知:${JSON.stringify(i)}>`)
+          messageLog.push(`<${i.type}>`)
           break
       }
     }
 
-    if (text.length) message.push(text.length < 4 ? text.join('') : text.join('\n'))
+    if (text.length) message.push({ type: 'text', text: text.length < 4 ? text.join('') : text.join('\n') })
     if (image.length) message.push(image.shift())
     if (image.length) Pieces.push(...image)
 
@@ -400,211 +464,38 @@ export default class adapterQQGuild {
     return text
   }
 
-  /** 日志 */
-  messageLog(message) {
-    const logMessage = []
-    message.forEach(i => {
-      switch (i.type) {
-        case 'image':
-          logMessage.push(`<图片:${i.url}>`)
-          break
-        case 'face':
-          logMessage.push(`<face:${i.id}>`)
-          break
-        case 'text':
-          logMessage.push(i.text)
-          break
-        default:
-          logMessage.push(JSON.stringify(i))
-      }
-    })
-    return logMessage.join('')
+  async sendFriendMsg(groupId, userId, data) {
+    if (data === undefined) return this.pickFriend(groupId).sendMsg(userId)
+    const { guildId } = this.channelIds(groupId)
+    if (!guildId || !userId) throw new Error('请提供来源频道和用户 ID')
+    const session = await this.sdk.createDirectSession(guildId, this.openId(userId))
+    const user = `qg_${this.openId(userId)}`
+    const friends = Bot[this.id].fl
+    cacheContact(this.id, 'fl', user, { ...friends.get(user), user_id: user, guild_id: session.guild_id })
+    return this.sendDirect(session.guild_id, data)
   }
 
-  /** 转换message */
-  async getQQBot(data, e) {
-    data = common.array(data)
-    let reply
-    const text = []
-    const image = []
-    const message = []
-    const Pieces = []
-
-    for (let i of data) {
-      switch (i.type) {
-        case 'text':
-        case 'forward':
-          if (String(i.text).trim()) {
-            for (let item of (await Bot.HandleURL(i.text.trim()))) {
-              item.type === 'image' ? image.push(await this.getImage(item.file)) : text.push(item.text)
-            }
-          }
-          break
-        case 'at':
-          if ([1, '1', 4, '4'].includes(e.bot.config.markdown.type)) text.push(`<@${(i.qq || i.id).trim().split('-')[1]}>`)
-          break
-        case 'image':
-          image.push(await this.getImage(i?.url || i.file))
-          break
-        case 'video':
-          message.push(await this.getVideo(i?.url || i.file))
-          break
-        case 'record':
-          message.push(await this.getAudio(i.file))
-          break
-        case 'reply':
-          reply = i
-          break
-        case 'ark':
-        case 'button':
-        case 'markdown':
-          message.push(i)
-          break
-        default:
-          message.push(i)
-          break
-      }
-    }
-
-    /** 消息次数 */
-    if (text.length) try { common.MsgTotal(this.id, 'QQGuild') } catch { }
-    if (image.length) try { common.MsgTotal(this.id, 'QQGuild', 'image') } catch { }
-
-    switch (e.bot.config.markdown.type) {
-      /** 关闭 */
-      case 0:
-      case '0':
-        if (text.length) message.push(text.length < 4 ? text.join('') : text.join('\n'))
-        if (image.length) message.push(image.shift())
-        if (image.length) Pieces.push(...image)
-        break
-      /** 全局，不发送原消息 */
-      case 1:
-      case '1':
-        /** 返回数组，无需处理，直接发送即可 */
-        if (image.length) {
-          Pieces.push(await this.markdown(e, text.length ? [{ type: 'text', text: text.join('\n') }, image.shift()] : [image.shift()]))
-          if (image.length) Pieces.push(await this.markdown(e, [...image]))
-        } else if (text.length) {
-          Pieces.push(await this.markdown(e, [{ type: 'text', text: text.join('\n') }]))
-        }
-        break
-      /** 正则模式，遍历插件，按需替换发送 */
-      case 2:
-      case '2':
-        try {
-          /** 先走一遍按钮正则，匹配到按钮则修改为markdown */
-          const button = await this.button(e)
-          if (button && button?.length) {
-            const markdown = []
-            /** 返回数组，拆出来和按钮合并 */
-            if (image.length) {
-              markdown.push(...await this.markdown(e, text.length ? [{ type: 'text', text: text.join('\n') }, image.shift()] : [image.shift()], false))
-              if (image.length) markdown.push(...await this.markdown(e, [...image]))
-            } else if (text.length) {
-              markdown.push(...await this.markdown(e, [{ type: 'text', text: text.join('\n') }], false))
-            }
-            /** 加入按钮 */
-            Pieces.push([...markdown, ...button])
-          } else {
-            /** 返回数组，无需处理，直接发送即可 */
-            if (text.length) message.push(text.length < 4 ? text.join('') : text.join('\n'))
-            if (text.length) Pieces.push(...text)
-            if (image.length) message.push(image.shift())
-            if (image.length) Pieces.push(...image)
-          }
-        } catch (error) {
-          logger.error(error)
-        }
-        break
-      /** 原样发送并遍历插件，自动补发一条按钮模板消息 */
-      case 3:
-      case '3':
-        if (text.length) message.push(text.length < 4 ? text.join('') : text.join('\n'))
-        if (image.length) message.push(image.shift())
-        if (image.length) Pieces.push(...image)
-        /** 按钮模板 */
-        try {
-          const button = await this.button(e)
-          if (button && button?.length) {
-            const markdown = [
-              {
-                type: 'markdown',
-                custom_template_id: e.bot.config.markdown.id,
-                params: [{ key: e.bot.config.markdown.text || 'text_start', values: ['\u200B'] }]
-              },
-              ...button
-            ]
-            Pieces.push(markdown)
-          }
-        } catch (error) {
-          logger.error(error)
-        }
-        break
-      case 4:
-      case '4':
-        try {
-          /** 返回数组，无需处理，直接发送即可 */
-          if (image.length && text.length) {
-            Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }, ...image]))
-          } else if (image.length) {
-            Pieces.push(...await Bot.Markdown(e, image))
-          } else if (text.length) {
-            Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }]))
-          }
-        } catch (_err) {
-          console.error(_err)
-          if (text.length) message.push(text.length < 4 ? text.join('') : text.join('\n'))
-          if (image.length) message.push(image.shift())
-          if (image.length) Pieces.push(...image)
-        }
-        break
-    }
-
-    /** 合并为一个数组 */
-    return { Pieces: message.length ? [message, ...Pieces] : Pieces, reply }
+  sendDirect(sessionId, data, source, quote) {
+    if (!sessionId) throw new Error('请先指定来源频道创建私信会话')
+    return this.sendPieces('sendDirectMessage', sessionId, data, source, quote)
   }
 
-  /** 发送主动私信消息 */
-  async sendFriendMsg(group_id, user_id, data) {
-    /** 暂时屏蔽下 */
-    if (!(group_id || user_id || data)) {
-      throw new Error('不存在此频道，正确请求格式：Bot.pickFriend(user_id).sendMsg(group_id, msg)')
-    }
-
-    user_id = user_id.replace('qg_', '')
-    const guild_id = group_id.replace('qg_', '').split('-')[0]
-    let { Pieces, messageLog, reply } = await this.getQQGuild(data)
-    lain.info(this.id, `<发送主动私信消息:${group_id})> => ${messageLog}`)
-    /** 先创建私信会话 */
-    const directData = await this.sdk.createDirectSession(guild_id, user_id)
-    for (let item of Pieces) {
-      try {
-        if (reply) item = Array.isArray(item) ? [reply, ...item] : [reply, item]
-        let res = await this.sdk.sendDirectMessage(directData.guild_id, item)
-        res.message_id = res.id
-        return res
-      } catch (error) {
-        logger.error('发送主动私信消息息失败：', error)
-      }
-    }
+  sendGroupMsg(groupId, data, source, quote) {
+    const { channelId } = this.channelIds(groupId)
+    if (!channelId) throw new Error('缺少子频道 ID')
+    return this.sendPieces('sendGuildMessage', channelId, data, source, quote)
   }
 
-  /** 发送主动群消息 */
-  async sendGroupMsg(groupID, data) {
-    const channel_id = groupID.replace('qg_', '').split('-')[1]
-    let { Pieces, messageLog, reply } = await this.getQQGuild(data)
-    lain.info(this.id, `<发送主动频道消息:${groupID})> => ${messageLog}`)
-    for (let item of Pieces) {
-      try {
-        if (reply) item = Array.isArray(item) ? [reply, ...item] : [reply, item]
-        let res = await this.sdk.sendGuildMessage(channel_id, item)
-        res.message_id = res.id
-        return res
-      } catch (error) {
-        logger.error('发送频道主动消息失败：', error)
-      }
+  async sendPieces(method, target, data, source, quote) {
+    const { Pieces, reply } = await this.getQQGuild(data)
+    const context = source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id })
+    const reference = reply || (quote && { type: 'reply', id: context.id })
+    let result
+    for (const piece of Pieces) {
+      const payload = reference ? [reference, ...[piece].flat()] : piece
+      result = await this.sdk[method](target, payload, context)
     }
+    if (result) return { ...result, message_id: result.id || result.message_id }
   }
 }
 

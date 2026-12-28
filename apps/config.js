@@ -2,11 +2,6 @@
 import YAML from '../model/YamlHandler.js'
 import common from '../lib/common/common.js'
 import Cfg from '../lib/config/config.js'
-// 假设 QQSDK 内部使用了 qq-official-bot 或具有类似的构造函数签名
-import QQSDK from '../adapter/QQBot/QQSDK.js' // 假设此路径正确
-import QQBot from '../adapter/QQBot/index.js'   // 假设此路径正确
-import QQGuild from '../adapter/QQBot/QQGuild.js' // 假设此路径正确
-
 // Webhook 模式的默认配置值
 const DEFAULT_WEBHOOK_PORT = 8080; // 默认 webhook 端口
 const DEFAULT_WEBHOOK_PATH = '/qqbot/webhook'; // 选择一个合适的默认路径
@@ -63,6 +58,8 @@ export class adapter extends plugin {
       mode: 'websocket', // 默认连接模式
       port: DEFAULT_WEBHOOK_PORT, // 默认 webhook 端口
       path: DEFAULT_WEBHOOK_PATH, // 默认 webhook 路径
+      newapi: false,
+      intents: [],
       // --- 其他设置 ---
       markdown: {
         id: '',
@@ -79,20 +76,17 @@ export class adapter extends plugin {
       }
     }
 
-    // 示例命令结构:
-    // Websocket: #QQ群设置 <sandbox>:<allMsg>:<appid>:<token>[:<secret>]
-    // Webhook:   #QQ群设置 <sandbox>:<allMsg>:<appid>:<token>:<secret>:webhook[:<port>[:<path>]]
-    //            (在此结构中，webhook 模式需要 secret)
-    //            (webhook 的 port 和 path 是可选的，如果省略将使用默认值)
-
     const msgText = this.e.msg.replace(/^#QQ(群|Bot|频道)?设置/i, '').trim()
     const msg = msgText.replace(/：/g, ':').split(':')
     const cfg = new YAML(lain._pathCfg + '/token.yaml')
+    if (msg.length < 4 || !/^[01]$/.test(msg[0]) || !/^[01]$/.test(msg[1]) || !/^\d{9}$/.test(msg[2])) {
+      return this.reply('格式错误，请检查沙盒、公私域与 AppID 设置', true)
+    }
+    const appid = msg[2]
 
-    /** 基本验证 */
-    if (msg.length < 4) return await this.reply('格式错误：至少需要 sandbox:allMsg:appid:token', true, { at: true })
-    if (msg[2].length != 9) return await this.reply('appid 格式错误 (应为9位数字)!', true, { at: true })
-    const appid = String(msg[2]);
+    if (msg.length === 4 && msg[3].toLowerCase() === 'webhook') {
+      return this.reply('请提供 AppSecret 后再选择 webhook 模式', true)
+    }
 
     /** 检查配置是否已存在 (删除操作) */
     if (cfg.value('token', appid)) {
@@ -105,8 +99,9 @@ export class adapter extends plugin {
     config.sandbox = msg[0] == 1
     config.allMsg = msg[1] == 1
     config.appid = appid
-    config.token = msg[3]
-    config.secret = msg[4] || '' // Secret 在索引 4
+    if (msg.length === 4 || msg[4]?.toLowerCase() === 'webhook') msg.splice(3, 0, '')
+    config.secret = msg[4]?.trim()
+    if (!config.secret) return this.reply('请在本地 token.yaml 中配置 AppSecret', true)
 
     // 决定模式 (频道/群聊/两者)
     if (/#QQ频道设置/i.test(this.e.msg)) {
@@ -117,84 +112,23 @@ export class adapter extends plugin {
       config.model = 0
     }
 
-    // --- Webhook 配置 ---
-    // 检查第6个参数是否为 'webhook' (索引5)
-    if (msg.length >= 6 && msg[5]?.toLowerCase() === 'webhook') {
-      if (!config.secret) {
-        // Webhook模式强制要求secret
-        return await this.reply('格式错误：使用 webhook 模式时必须提供 secret (密钥)。', true, { at: true });
+    const mode = msg[5]?.toLowerCase() || 'websocket'
+    if (mode === 'webhook') {
+      config.mode = mode
+      if (msg[6]) config.port = Number(msg[6])
+      if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
+        return this.reply('Webhook 端口无效', true)
       }
-      config.mode = 'webhook';
-      // 可选的端口 (索引 6)
-      if (msg[6] && !isNaN(parseInt(msg[6]))) {
-        config.port = parseInt(msg[6]);
-      } else {
-          config.port = DEFAULT_WEBHOOK_PORT; // 如果未提供或无效则使用默认值
-          logger.info(`[Bot配置] Webhook 端口未指定或无效，使用默认端口: ${config.port}`);
-      }
-      // 可选的路径 (索引 7)
-      if (msg[7] && msg[7].trim()) {
-        // 确保路径以 '/' 开头
-        config.path = msg[7].trim().startsWith('/') ? msg[7].trim() : '/' + msg[7].trim();
-      } else {
-          config.path = DEFAULT_WEBHOOK_PATH; // 如果未提供则使用默认值
-          logger.info(`[Bot配置] Webhook 路径未指定，使用默认路径: ${config.path}`);
-      }
-      logger.info(`[Bot配置] 检测到 webhook 配置: AppID=${config.appid}, Port=${config.port}, Path=${config.path}`);
-    } else {
-      config.mode = 'websocket'; // 显式设置默认值
-      // 如果模式不是 webhook，则忽略用于 port/path 的任何额外参数
+      if (msg[7]) config.path = '/' + msg[7].trim().replace(/^\/+/, '')
+      if (!/^\/[^?#\s]+$/.test(config.path)) return this.reply('Webhook 路径无效', true)
+    } else if (mode !== 'websocket') {
+      return this.reply('连接模式应为 websocket 或 webhook', true)
     }
-    // --- Webhook 配置结束 ---
-
-    // 将包含新字段 (mode, port, path) 的 config 对象添加到配置中
     cfg.addVal('token', { [config.appid]: config }, 'object')
-
-    // 构建回复消息
-    let replyMsg = `配置添加成功 AppID: ${config.appid}\n`;
-    replyMsg += `模式: ${config.model === 0 ? '群聊+频道' : (config.model === 1 ? '频道' : '群聊')}\n`;
-    replyMsg += `连接方式: ${config.mode}\n`;
-    if (config.mode === 'webhook') {
-      replyMsg += `Webhook 端口: ${config.port}\n`;
-      replyMsg += `Webhook 路径: ${config.path}\n`;
-      // 再次强调重启对于 webhook 的重要性
-      replyMsg += `\n【重要提示】使用 webhook 模式需要【重启 Miao-Yunzai】才能使连接生效！请确保防火墙已放行端口 ${config.port}。`;
-    } else {
-       // Websocket 也建议重启以保证加载
-       replyMsg += `\n请【重启】Miao-Yunzai 或等待下次启动以使配置生效。`;
-       replyMsg += `\n\n(正在尝试进行 Websocket 连接测试...)`; // 告知用户将尝试实时测试
-    }
-
-    await this.reply(replyMsg, true, { at: true })
-
-    // --- 可选：尝试实时连接测试 (主要用于 Websocket) ---
-    // 注意：此测试独立于主机器人进程启动运行。
-    // 对于 webhook，这实际上不会在全局监听端口。
-    // 对于 websocket，它可能会建立一个临时连接。
-    if (config.mode === 'websocket') {
-        try {
-            logger.info(`[Bot配置] 尝试启动临时的 Websocket 连接测试 (AppID: ${config.appid})...`)
-            // 将完整的 config (包括 mode) 传递给 QQSDK 构造函数
-            const TestSDK = new QQSDK(config);
-            await TestSDK.start(); // SDK 内部应处理 mode
-            logger.info(`[Bot配置] Websocket 连接测试 (AppID: ${config.appid}) 似乎成功 (但这不代表主进程已连接).`)
-            // 如果 SDK 允许，可以添加更详细的检查
-            // 例如，连接后检查机器人信息
-            // await common.sleep(2000); // 等待连接
-            // const botInfo = TestSDK.sdk?.uin ? `测试连接获取 Bot UIN: ${TestSDK.sdk.uin}` : '无法获取 Bot 信息';
-            // logger.info(`[Bot配置] ${botInfo}`);
-            // 如果有 stop 方法，停止测试连接
-            // if (typeof TestSDK.stop === 'function') TestSDK.stop();
-        } catch (error) {
-            logger.error(`[Bot配置] Websocket 连接测试失败 (AppID: ${config.appid}): ${error?.message || error}`)
-            await this.reply(`Websocket 连接测试失败，请检查配置或查看控制台日志。\n错误: ${error?.message || error}`, true);
-        }
-    }
-    // --- 可选实时连接测试结束 ---
-
-    return true; // 表示操作成功
+    const scene = ['群聊和频道', '频道', '群聊'][config.model]
+    await this.reply(`已添加 ${config.appid}（${scene}，${mode}）。请重启或发送 #Lain重连QQBot 启用。`, true)
+    return true
   }
-
 
   /** QQ群、频道Bot账号列表 */
   async account () {
