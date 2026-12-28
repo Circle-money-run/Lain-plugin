@@ -1,12 +1,28 @@
- ![Visitor Count](https://profile-counter.glitch.me/Zyy955-Lain-plugin/count.svg)
-
 # QQBot 与 QQ 频道
 
-适配器使用 `@windtrace/qq-group-bot`。更新后在云崽根目录运行 `pnpm install --filter lain-plugin`，然后重启。已有配置会保留，请确认每个启用的账号都配置了 AppID 和 AppSecret。旧版静态 Token 无法单独完成鉴权。
+在 Miao-Yunzai 中接入 QQ 官方机器人。只需要群聊和单聊时，先用 `model: 2` 测试文字消息。平台允许 WebSocket 时，插件可以直接连接 QQ，无需为接收事件开放入站端口。需要平台按地址推送事件时，使用 [Webhook](#webhook)。
 
-## 账号配置
+[首次接入](#首次接入) · [配置项](#配置项) · [管理命令](#管理命令) · [媒体](#媒体) · [Markdown 与按钮](#markdown-与按钮) · [开发接口](#开发接口) · [排查问题](#排查问题)
 
-在本地编辑 `plugins/Lain-plugin/config/config/token.yaml`。在现有 `token` 下添加账号，保留其他账号。下例仅含占位符，填写后保持 AppID 键名和 `appid` 一致。请勿把实际密钥发到聊天、日志或版本库。
+## 首次接入
+
+### 1. 准备机器人和插件
+
+1. 在 [QQ 开放平台](https://q.qq.com/) 创建或选择机器人，按[启动接入指南](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/getting-started.html)取得 **AppID** 和 **AppSecret**。选择机器人有权限使用的群聊、单聊或频道场景。测试时确保当前 QQ 用户和群在该机器人的可用范围内。
+2. 在云崽根目录安装插件依赖。此版本使用 `@windtrace/qq-group-bot`。从 `qq-official-bot` 升级时也要执行这一步。
+
+```sh
+pnpm install --filter lain-plugin
+```
+
+3. 只通过适配器运行时，可在云崽根目录的 `config/config/bot.yaml` 中设置 `skip_login: true`，跳过主框架的 ICQQ 登录。仍需主账号登录时保留原设置。
+4. 首次加载插件会把缺失的模板复制到 `plugins/Lain-plugin/config/config/`。如果尚无 `token.yaml`，可先启动一次云崽，或把[账号模板](../config/defSet/token.yaml)复制到该目录。已有文件请保留。
+
+### 2. 在本机填写账号
+
+打开云崽根目录下的 **`plugins/Lain-plugin/config/config/token.yaml`**。插件只读取顶层 `token` 下的账号。文件开头的 `default` 是示例，修改它不会启用账号。
+
+把下面两处 `APP_ID` 换成同一个 AppID，把 `APP_SECRET` 换成该机器人的 AppSecret，保留引号。文件里已有 `token:` 时，只在它下面添加缩进的账号块。多个账号在同一层并列，每个 AppID 只写一次。
 
 ```yaml
 token:
@@ -25,338 +41,261 @@ token:
       Prefix: true
 ```
 
-- `model` 为 0 时同时启用群聊、单聊和频道，为 1 时只启用频道和频道私信，为 2 时只启用群聊和单聊，为 3 时停用账号。
-- `allMsg` 决定频道使用私域或公域消息订阅，`sandbox` 控制沙箱。启用 `newapi` 可切换到 `api.bot.qq.com`。
-- WebSocket 额外事件在权限开通后加入 `intents`。互动按钮用 `INTERACTION`，消息审核用 `MESSAGE_AUDIT`，论坛用 `OPEN_FORUMS_EVENTS` 或 `FORUMS_EVENTS`。Webhook 事件在开放平台勾选。
-- 用 `#QQBot账号` 查看账号，用 `#Lain重连QQBot` 启动新增或已离线的账号。修改连接参数后可用 `#Lain强制重连QQBot`。删除账号后请重启。以上命令限主人使用。
-- 兼容原来的 `#QQBot设置`、`#QQ群设置` 和 `#QQ频道设置` 命令。对已存在的 AppID 再发设置命令会删除该账号配置。建议直接在本地文件中修改。
+`token` 是账号列表的键名。每个账号由 SDK 用 `appid` 和 `secret` 自动换取[访问凭证](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/access-token.html)。旧账号只有静态 Token 时需要补填 `secret`。不要把密钥发到聊天、截图、日志或提交到 Git。
+
+### 3. 启动并确认收发
+
+使用 Webhook 时先阅读[回调部署步骤](#webhook)，完成平台验证后再测试。
+
+1. 已运行的云崽按原方式重启。前台首次启动可在云崽根目录执行 `node app.js`。同一份配置只启动一个进程。
+2. 查看控制台是否出现 `QQBot [AppID] 启动失败` 或鉴权错误。主人可执行 `#QQBot账号` 检查已加载的账号与模式。账号列表显示的是配置，收发测试才能确认连接正常。
+3. 在机器人可用的测试群里 @机器人 并发送一条已安装的文字指令，或在单聊里发送同一指令。默认 `/` 会转为 `#`。可以用 `/帮助` 测试，若帮助插件返回图片，请另看[媒体](#媒体)。
 
 ## Webhook
 
-将账号的 `mode` 设为 `webhook`，并在同一级配置 `port: 8080` 和 `path: /qqbot/webhook`。监听地址沿用 `Config-Server.yaml` 的 `host`，默认只监听本机。端口与插件 HTTP 服务相同时复用该服务。多个账号可共享同一端口和路径。
+如果开放平台要求 HTTPS 回调，或已有可用的反向代理，在账号块中将 `mode` 改为 `webhook`，加上同级的 `port` 和 `path`。下面是一个独立的群聊及单聊示例。同一 AppID 只保留一份配置。
 
-在开放平台配置指向该路径的 HTTPS 回调地址。反向代理需原样转发请求体及 `X-Bot-Appid`、`X-Signature-Ed25519` 和 `X-Signature-Timestamp` 请求头。服务处理地址验证并校验事件签名，拒绝时间差超过五分钟的回调，请保持服务器时钟同步。Webhook 账号不会额外建立 WebSocket 连接。
+```yaml
+token:
+  "APP_ID":
+    appid: "APP_ID"
+    secret: "APP_SECRET"
+    model: 2
+    mode: webhook
+    port: 8080
+    path: /qqbot/webhook
+    sandbox: false
+```
 
-## 适配器接口
+1. 先启动或重连插件，使回调路由生效。默认监听地址为 `127.0.0.1`，由 `plugins/Lain-plugin/config/config/Config-Server.yaml` 的 `host` 决定。账号端口与插件 HTTP 服务端口相同时复用服务，否则单独监听。多个账号可以共享端口和路径，插件用 `X-Bot-Appid` 分流。
+2. 以同机反向代理为例，把公网 `https://bot.example.com/qqbot/webhook` 转发到 `http://127.0.0.1:8080/qqbot/webhook`。把示例域名换成自己的域名。保留 POST 方法、原始请求体、路径和 `X-Bot-Appid`、`X-Signature-Ed25519`、`X-Signature-Timestamp` 三个请求头。只需对外转发必要的路径。
+3. 在开放平台为该机器人填入公网 HTTPS 地址，完成地址验证并选择要接收的事件，例如群聊 @ 消息和单聊消息。平台允许的公网端口为 80、443、8080、8443，示例使用 443。内网监听端口可以不同。详见[事件订阅与通知](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
+4. 实际发送一条测试消息。插件对事件进行 Ed25519 验签并检查时间戳，允许时差为五分钟。Webhook 模式不会再为这个账号建立 WebSocket 连接。
 
-群聊和单聊的云崽 ID 使用 `AppID-OpenID`，子频道使用 `qg_频道ID-子频道ID`。通过 `e.bot.api` 直接调用 SDK 时传平台原始 ID。各项操作仍受机器人权限、账号身份和平台限制约束。
+## 配置项
 
-| 场景 | 调用方式 |
+所有路径以云崽根目录为起点。下表字段均相对于 `token` 下的单个账号。
+
+| 字段 | 取值与影响 |
 | --- | --- |
-| 回复与撤回 | `e.reply(msg)` 携带原消息 ID，`e.reply(msg, true)` 额外显示引用。用返回的 `message_id` 调用 `e.group.recallMsg(id)` 或 `e.friend.recallMsg(id)` |
-| 群成员 | `e.group.getMemberMap()`、`e.group.pickMember(userId).getInfo()`、`e.group.muteMember(userId, seconds)`、`e.group.unmuteMember(userId)`、`e.group.kickMember(userId, addToBlacklist)` |
-| 群管理 | `e.group.getBotInfo()`、`getMuteState()`、`getMemberBlackList()`、`changeMemberBlackList(op, users)`、`getRequestList()`、`getAnnouncements()` |
-| 入群申请 | 监听 `request.group.add`，调用 `e.approve(true)` 或 `e.approve(false, reason, addToBlacklist)`。适配器不会自动审批 |
-| 私聊 | `e.sendInputNotify(seconds)`、`e.replyStream(text, { chunkSize: 40, delay: 100 })`。分片间隔单位为毫秒 |
-| 互动按钮 | 监听 `notice.group.action`、`notice.friend.action` 或 `notice.guild.action`。用 `e.replyAction(code)` 回执，用 `e.reply(msg)` 发送消息 |
-| 素材与分享 | `e.bot.uploadMediaImage(file, name)`、`e.bot.getMediaImages()`、`e.bot.deleteMediaImage(id)`、`e.bot.getGenerateUrl(data)` |
-| 频道 | `e.pin()`、`e.reaction(type, id)`、`e.group.setMemberRole(userId, roleId, enabled)`、`e.group.muteAll(enabled, seconds)` |
-| 频道私信 | 在已有私信中直接 `e.reply(msg)`，新建会话用 `e.bot.sendPrivateMsg(groupId, userId, msg)` |
+| `appid`、`secret` | AppID 和 AppSecret，均用带引号的字符串。账号键名与 `appid` 相同 |
+| `model` | `0` 同时接入群聊、单聊和频道，`1` 仅频道与频道私信，`2` 仅群聊与单聊，`3` 停用。省略时为 `0` |
+| `mode` | 连接方式，默认 `websocket`，也可用 `webhook`。与 `model` 分开设置 |
+| `sandbox` | 正式环境用 `false`，使用沙箱环境时改为 `true` |
+| `allMsg` | 频道 WebSocket 订阅选择。公域用 `false`，已获私域权限时才用 `true`。该项不能开启普通 QQ 群的全量消息 |
+| `intents` | WebSocket 的额外事件列表。空数组保留按 `model` 自动选择的事件。按权限追加 `INTERACTION`、`MESSAGE_AUDIT`、`OPEN_FORUMS_EVENTS` 或 `FORUMS_EVENTS` 等。Webhook 事件在平台勾选 |
+| `newapi` | 正式环境下设为 `true` 时使用 `api.bot.qq.com`，设为 `false` 时使用 SDK 的原域名 |
+| `maxRetry` | SDK 的重连次数，默认 `10` |
+| `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
+| `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
+| `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
+| `markdown.type` | 默认 `0`，先确认普通消息可用，再配置模板 |
 
-QQ群全体禁言、设置管理员、改名片、设置头衔、主动退群和主动戳一戳仍未提供。频道的身份组与群管理员分开管理。
+只接频道时，使用 `model: 1` 并按权限选择 `allMsg`。同一个机器人同时接入群和频道时用 `model: 0`，不用重复填写 AppID。平台权限限制仍然生效。
 
-参考 [QQ 机器人接入指南](https://bot.q.qq.com/wiki/develop/api-v2/)、[事件订阅与通知](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)、[消息收发](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html) 和 [Yunzai-QQBot-Plugin](https://gitee.com/wind-trace-typ/Yunzai-QQBot-Plugin)。
+## 管理命令
 
-## 其他
+以下命令限主人使用。请在已有主人权限的入口执行。尖括号内的内容需要替换。
 
-是否沙箱选择**否**即可，选择是有可能导致收不到消息或消息发送报错。目前暂未发现需要选择是的情况。
+| 命令 | 用途 |
+| --- | --- |
+| `#QQBot账号` | 查看账号、模式和是否已配置密钥，结果通过私聊发送 |
+| `#Lain重连QQBot` | 启动新增或离线的账号，跳过正在连接、已经在线或已注册 Webhook 的账号 |
+| `#Lain强制重连QQBot` | 按当前配置重新创建客户端，适合修改密钥、连接模式、端口或订阅后使用。会影响配置中的其他账号 |
+| `#QQBot设置前缀 <AppID>:关闭` | 关闭指定账号的前缀转换。恢复时将 `关闭` 改成 `开启` |
+| `#QQBot设置MD <AppID>:<模板ID>` | 设置指定账号的 Markdown 模板 |
+| `#QQBotMD <AppID>:0` | 关闭自动模板转换。模式号可用 0 至 4 |
 
-目前由于官方API的限制，发图需要使用在线url，我准备了3种方法，请注意查看以下
+`markdown` 和 `other` 的修改可热更新。删除账号后请重启。旧的 `#QQBot设置`、`#QQ群设置`、`#QQ频道设置` 账号命令仍然存在，**再次提交已有 AppID 的账号设置会删除该账号配置**。修改凭证请直接编辑本地文件。
 
-PS:目前默认直接将ip配置为0.0.0.0
+## 媒体
 
-- 方法1：
-  - 图片：编写一个全局变量`Bot.imageToUrl`，接收一个参数，返回 `width, height, url`，例如花瓣图床，起点图床等。
-  - 语音：编写一个全局变量`Bot.audioToUrl`，接收一个参数，返回 `url`。
-  - 视频：编写一个全局变量`Bot.videoToUrl`，接收一个参数，返回 `url`。
-- 方法2：前往 [./plugins/Lain-plugin/config/config.yaml](../config/config.yaml) 配置公网地址，端口为配置文件中的`HTTP`端口，如果有转发，请修改`实际端口`选项。
-- 方法3：登录一个QQ机器人，随后前往[./plugins/Lain-plugin/config/config.yaml](../config/config.yaml)配置`QQBotUin`为QQ号，此方法仅可发送图片。
-- 适配器自带指令前缀/转#，默认打开。若需关闭请发送
-```
-#QQBot设置前缀关闭
-```
-或者在 `config/config/token.yaml` 的对应账号下设置 `other.Prefix: false`，关闭将 `/` 转换为 `#`。
+### 图片
 
+群聊和单聊使用 `markdown.type: 0` 时，普通图片由 `Bot.FormatFile` 处理后交给 SDK，无需先搭图床。开启自动 Markdown 转换后，图片需要能被 QQ 读取的 URL。适配器依次尝试自定义图床、可选的 QQ 图床和临时文件服务。
 
-<details><summary>方法1图床编写参考</summary>
+- **临时文件服务**。编辑 `plugins/Lain-plugin/config/config/Config-Server.yaml`。将 `baseUrl` 设为 QQ 能访问的公网根地址，例如 `https://bot.example.com`，把该域名的 `/api/File/` 路径转发到插件 HTTP 服务，默认是 `http://127.0.0.1:2955/api/File/`。插件自动拼接路径和文件名。未设置 `baseUrl` 时使用 `baseIP` 和 `port` 生成 URL。`0.0.0.0` 不能充当公网取图地址。临时文件默认保留 30 秒，由 `InvalidTime` 控制。服务设置变更后重启。
+- **自定义图床**。实现异步函数 `Bot.imageToUrl(file)`，返回 `{ width, height, url }`。宽高用像素，`url` 必须可供 QQ 获取。旧接口 `Bot.uploadFile` 仅作兼容。
+- **QQ 图床**。字段为账号下的 `other.QQ`，需要另一个已登录且能发群消息的 QQ 账号。现有实现会尝试向随机群号发送图片，可能产生实际发送行为。建议保持留空，尤其不要用它处理私密图片。
 
-```javascript
-// 编写后保存为js文件放到example文件夹
-import fs from 'fs'
-import fetch from 'node-fetch'
+Webhook 只负责接收事件。只转发 `/qqbot/webhook` 时，QQ 仍无法通过该路径读取临时图片。
 
-/** key获取地址：https://api.imgbb.com/ 登录后获取即可 */
-const key = ''
+### 语音和视频
 
-/** 上传后是否自动删除，单位秒 */
-const expiration = ''
+群聊和单聊的 `record` 语音段可由 `Bot.silkToUrl(file)` 返回可访问的 URL。没有该接口或接口未返回 URL 时，适配器通过 FFmpeg 和 Silk 编码器在本地转码。`audio`、`video` 和 `file` 消息段使用 `Bot.FormatFile(file)` 处理后交给 SDK。
 
-/**
-* ibb图床
-* @param file 文件，支持file://,buffer,base64://
-* @return url地址
-*/
-Bot.imageToUrl = async (file) => {
-  let base64
-  if (Buffer.isBuffer(file)) {
-    base64 = file.toString('base64')
-  } else if (file.startsWith('file://')) {
-    base64 = fs.readFileSync(file.slice(7)).toString('base64')
-  } else if (file.startsWith('base64://')) {
-    base64 = file.slice(9)
-  } else if (/^http(s)?:\/\//.test(file)) {
-    let res = await fetch(file)
-    if (!res.ok) {
-      throw new Error(`请求错误！状态码: ${res.status}`)
-    } else {
-      base64 = Buffer.from(await res.arrayBuffer()).toString('base64')
-    }
-  } else {
-    throw new Error('上传失败，未知格式的文件')
-  }
+## Markdown 与按钮
 
-  const url = 'https://api.imgbb.com/1/upload'
-  const params = new URLSearchParams()
-  params.append('key', key)
-  params.append('image', base64)
-  if (expiration) params.append('expiration', expiration)
+先在开放平台准备已获准使用的模板。普通文字测试不需要模板。群聊与单聊的 `markdown` 配置写在对应账号下，与 `model` 同级。下面是局部配置。
 
-  const res = await fetch(url, {
-    method: 'post',
-    body: params
-  })
-
-  if (res.ok) {
-    const { data } = await res.json()
-    const { width, height, url } = data
-    return { width, height, url: 'https://i0.wp.com/' + url.replace(/^https:\/\//, '') }
-  } else {
-    throw new Error(`HTTP error: ${res.status}`)
-  }
-}
-
-```
-</details>
-
-## 高阶能力
-
-高阶能力 → 消息模板 → 添加 Markdown 模板
-
-<details><summary>图文消息</summary>
-
-模板名称：图文消息
-
-使用场景：发送图文混排消息
-
-请复制后去除源码前后的 ` 标记
-
-Markdown 源码：
-
-```
-{{.text_start}}![{{.img_dec}}]({{.img_url}}){{.text_end}}
+```yaml
+markdown:
+  type: 1
+  id: "TEMPLATE_ID"
+  text: text_start
+  img_dec: img_dec
+  img_url: img_url
 ```
 
-配置模板参数
-| 模板参数   | 参数示例                                                          号位文字 |
-| ---------- | -------------------------------------------------------------------------- |
-| text_start | 开头文字                                                          号位文字 |
-| img_dec    | 图片                                                              号位文字 |
-| img_url    | https://qqminiapp.cdn-go.cn/open-platform/11d80dc9/img/robot.b167c62c.png  |
-| text_end   | 结束文字                                                          号位文字 |
+把 `TEMPLATE_ID` 换成模板 ID，参数键与平台模板保持一致。图文模板可用下面的结构。`text_start` 为正文，`img_dec` 为图片尺寸描述，`img_url` 为图片地址。
 
-保存 → 提交审核 → 审核完成后，输入 `#QQBot设置MD 机器人ID:模板ID`
-
-
-温馨提示：
-支持自定义全局模板名称，打开配置文件自行配置，`./plugins/Lain-plugin/config/config/token.yaml`
-
-配置后无需申请通用模板，经测试，只需要一个图文模板即可使用全局md。
-
-随后执行
-```
-#QQ群设置MD 机器人ID:模板ID
+```text
+{{.text_start}}![{{.img_dec}}]({{.img_url}})
 ```
 
-</details>
+| `type` | 行为 |
+| --- | --- |
+| `0` | 普通消息，不自动套用模板 |
+| `1` | 自动把文字、图片转换为模板消息 |
+| `2` | 匹配按钮规则时转换为模板，未匹配时按普通消息发送 |
+| `3` | 先发原消息，匹配规则后再发带按钮的模板 |
+| `4` | 调用 `Bot.ContentToMarkdown` 或 `Bot.Markdown` 自定义转换。无转换结果时尝试使用普通消息 |
 
-<details><summary>纯文模板</summary>
+被动回复时，如果发送 Markdown 失败且存在普通消息副本，适配器会尝试回退。手工构造的纯 Markdown 消息可能没有可回退的内容。
 
-模板名称：合并转发
+<details>
+<summary>纯文模板及手工构造模板消息</summary>
 
-使用场景：发送合并转发消息
+自定义转换可参考[纯文模板](../plugins/纯文模板.js)。若使用这个示例，在云崽根目录将它复制到 `plugins/example/`，配置对应账号的模板 ID 和 `type: 4`，然后重启。该示例的模板使用十个连续参数。
 
-请复制后去除源码前后的 ` 标记
-
-### 我更推荐你用此模板，支持多图，Markdown语法。 
-
-Markdown 源码：
-
-```
+```text
 {{.text_0}}{{.text_1}}{{.text_2}}{{.text_3}}{{.text_4}}{{.text_5}}{{.text_6}}{{.text_7}}{{.text_8}}{{.text_9}}
 ```
 
-配置模板参数
-| 模板参数 | 参数示例  |
-| -------- | --------- |
-| text_0   | 0号位文字 |
-| text_1   | 1号位文字 |
-| text_2   | 2号位文字 |
-| text_3   | 3号位文字 |
-| text_4   | 4号位文字 |
-| text_5   | 5号位文字 |
-| text_6   | 6号位文字 |
-| text_7   | 7号位文字 |
-| text_8   | 8号位文字 |
-| text_9   | 9号位文字 |
+在插件的异步消息处理函数中，也可以直接发送与自己模板匹配的参数。
 
-
-保存 → 提交审核 → 审核完成
-
-将`./plugins/Lain-plugin/plugins/纯文模板.js`复制到`./plugins/example`
-
-对机器人输入 
-```
-#QQBot设置MD 机器人ID:模板ID
-```
-
-随后输入 
-```
-#QQBotMD 机器人ID:4
+```js
+await e.reply({
+  type: 'markdown',
+  custom_template_id: e.bot.config.markdown.id,
+  params: [{ key: 'text_start', values: ['任务已完成'] }]
+})
 ```
 
 </details>
 
-<details><summary>Markdown 消息附带发送按钮编写</summary>
+<details>
+<summary>编写按钮规则</summary>
 
-按钮仓库：[button](https://gitee.com/zzwh12/button)
+插件可在自己的根目录提供 `lain.support.js`，也可将独立规则放到 `plugins/Lain-plugin/plugins/button/` 下的 JS 文件中。下面的规则匹配 `#测试`。`Bot.Button(list, line)` 返回按钮消息段数组，`line` 是一维数组每行显示的按钮数，二维数组可直接分行。
 
-- 插件开发者请在插件包目录创建 `lain.support.js`，和锅巴一样。
-- 个人用户可在 `plugins/Lain-plugin/plugins/button`文件夹创建 `js` 文件、文件夹，可创建多个。
-- 复制以下内容到 `lain.support.js` 中，自行编写正则和执行方法即可。
-
-```javascript
+```js
 export default class Button {
   constructor () {
     this.plugin = {
-      // 插件名称
-      name: '按钮示例',
-      // 描述
-      dsc: '按钮示例',
-      // 按钮优先级
+      name: '测试按钮',
       priority: 100,
-      rule: [
-        {
-          /** 命令正则匹配 */
-          reg: '^#?测试$',
-          /** 执行方法 */
-          fnc: 'test'
-        },
-      ]
+      rule: [{ reg: '^#测试$', fnc: 'test' }]
     }
   }
 
-  /** 执行方法 */
-  test (e) {
-    const button = []
-  
-    const list1 = [  // 方法1: 传入二维数组，适用于不定列数按钮
-      [
-        { label: '0.0' },  // 外显和内容相同的按钮
-        { label: '0.1' , enter: true },  // 外显和内容相同的回车按钮
-        { label: '0.2' , data: 'test1' },  // 外显和内容不同的按钮
-        { label: '0.3' , callback: 'test2' },  // 外显和内容不同的回车按钮
-      ],
-      [  
-        { label: '1.0' , link: 'https://im.qq.com/index/' },  // 跳转到链接的按钮
-
-        /* style: 0 - 灰色线框, 1 - 蓝色线框, 3 - 灰色线框红字, 4 - 蓝色填充白字 */
-        { label: '1.1' , style: '0' },  // 灰色线框按钮
-
-        /* type: 0 - http或小程序, 1 - 回调后台接口, 2 - 自动在输入框 @bot data */
-        { label: '1.2' , type: '1' },  // 回调后台接口的按钮
-
-        /* permission.type: 0 - 指定用户可操作(群, 需填写specify_user_ids), 1 - 仅管理者可操作, 2 - 所有人可操作, 3 - 指定身份组可操作(频道, 需填写specify_role_ids) */
-        { label: '1.3' , permission: { type: '0' , specify_user_ids: [ e.user_openid ] } },  // 附带权限的按钮
-
-        { label: '1.4' , data: 'test4' , style: '0' , type: '1' , permission: { type: '0' , specify_user_ids: [ e.user_openid ] } },
-      ],
-    ]
-    button.push(...Bot.Button(list1))  // 调用Bot.Button制作按钮
-
-    const list2 = [  // 方法2: 传入一维数组，适用于固定列数的按钮
-      { label: '0' },
-      { label: '1' },
-
-      { label: '2' },
-      { label: '3' },
-
-      { label: '4' },
-    ]
-    button.push(...Bot.Button( list2 , 2 ))  // 调用Bot.Button制作按钮，第二个参数为固定列数
-
-    return button  // 返回制作完成的按钮
+  test () {
+    return Bot.Button([
+      { text: '查看帮助', data: '/帮助', send: true },
+      { text: '接入文档', link: 'https://bot.q.qq.com/wiki/develop/api-v2/' }
+    ], 2)
   }
 }
-
 ```
 
-#### 基本参数
-
-| 序号 | 键    | 注释                   |
-| ---- | ----- | ---------------------- |
-| 1    | text  | 文本内容               |
-| 2    | style  | 按钮颜色               |
-| 3    | data  | 自定义回复内容         |
-| 4    | send  | 直接发送内容           |
-| 5    | admin | 仅管理员可点           |
-| 6    | list  | 仅指定用户可点         |
-| 7    | role  | 仅指定用户可点 - 频道  |
-| 8    | reply | 点击后自动添加引用回复 |
-| 9    | link  | http跳转               |
-
-```javascript
-// text和link均可作为主键与其他任何键进行单个、多个组合
-const list = [
-  { text: '普通文本' },
-  { text: '灰色按钮', style: 0 },
-  { text: '显示的文字', data: '实际的文本' },
-  { text: '直接发送文本', send: true },
-  { text: '仅管理员可点', admin: true },
-  { text: '仅列表用户可点', list: ['用户1', '用户2'] },
-  { text: '引用回复', reply: true },
-  { link: 'http连接' }
-]
-
-```
+按钮的 `text` 或 `label` 控制显示内容，`data` 控制发送内容，`link` 指向网页。仅发送指令的按钮与需要回执的互动按钮处理方式不同。后者还要订阅互动事件，并在事件处理函数内调用 `e.replyAction()`。
 
 </details>
 
-<details><summary>自定义发送 Markdown 消息</summary>
+## 开发接口
 
+以下示例在云崽插件的异步处理函数中使用，`e` 为当前事件。请先按适配器和消息类型分流。所有写操作都受平台授权、机器人角色和消息回复条件限制。调用 SDK 的异步方法时处理异常，并按返回结构判断业务结果。
 
+| 场景 | 适配器 | ID 格式 |
+| --- | --- | --- |
+| 群聊、单聊 | `QQBot` | `e.self_id` 为 AppID，群和用户使用 `AppID-OpenID` |
+| 频道、频道私信 | `QQGuild` | 机器人为 `qg_AppID`，子频道为 `qg_频道ID-子频道ID`，用户为 `qg_用户ID` |
 
-Markdown 源码:
+优先使用当前事件上的 `e.group`、`e.friend`、`e.member` 或 `e.bot`。直接调用 `e.bot.api` 时要传平台原始 ID。不同机器人、群聊和单聊的用户标识不能随意混用。
 
-```
-![imagesize#618px #249px]({{.image}})
-```
+### 发送和撤回
 
-喵崽发送：
+`e.reply(msg, quote = false)` 使用当前消息的上下文，`quote` 为 `true` 时附带引用。成功发送后可读取结果的 `message_id`。消息被拆成多段时，适配器返回最后一段的结果。撤回机器人刚发送的消息时请使用返回的 ID，`e.recall()` 操作的是当前收到的消息。
 
-```javascript
-const file = 'https://resource5-1255303497.cos.ap-guangzhou.myqcloud.com/abcmouse_word_watch/other/mkd_img.png'
-const { width, height, url } = await Bot.imgProc(file)
-
-return await this.reply({
-    type: 'markdown', // 这里添加多一个类型，其他按照官方文档来。
-    custom_template_id: '101993071_1658748972',
-    params: [
-      { key: 'imagesize', values: [`text #${width}px #${height}px`] },
-      { key: 'image', values: [url] }
-    ]
-  })
+```js
+const sent = await e.reply('这是一条测试撤回的消息', true)
+if (sent?.message_id) {
+  // 需要撤回该回复时，向当前会话传入返回的消息 ID
+  await (e.group ?? e.friend).recallMsg(sent.message_id)
+}
 ```
 
-参数按照[官方文档](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/type/markdown.html#发送方式)发送即可，注意`type`，其他的自行参考文档。
+| 接口 | 参数与结果 |
+| --- | --- |
+| `e.bot.sendGroupMsg(groupId, msg)` | 群聊传群 ID，频道传含子频道的完整 ID。返回发送结果 |
+| `e.bot.sendPrivateMsg(userId, msg)` | QQBot 单聊主动发送。返回发送结果 |
+| `e.sendInputNotify(seconds)` | QQBot 单聊输入状态，时长以秒计，使用当前消息 ID |
+| `e.replyStream(text, { chunkSize, delay })` | QQBot 单聊流式回复。正文不能为空，分片字符数为正整数，间隔为非负毫秒数，默认 100 毫秒。返回含完整正文及消息 ID 的结果 |
+| `e.bot.sendPrivateMsg(groupId, userId, msg)` | QQGuild 使用来源频道与目标用户新建私信会话再发送。已有私信直接用 `e.reply(msg)` |
 
-</details>
+```js
+if (e.adapter === 'QQBot' && e.message_type === 'private') {
+  await e.sendInputNotify(2)
+  return e.replyStream('收到你的问题，正在整理结果。', { chunkSize: 5, delay: 100 })
+}
+```
+
+### 群管理与申请
+
+下表中的 `group` 为 QQBot 群消息上的 `e.group`，`users` 可传一个用户 ID 或 ID 数组。
+
+| 接口 | 参数与结果 |
+| --- | --- |
+| `group.getInfo()`、`group.getBotInfo()` | 返回群资料、机器人在群中的资料 |
+| `group.getMemberMap()` | 返回以云崽用户 ID 为键的 `Map`，同时更新成员缓存 |
+| `group.pickMember(userId).getInfo()` | 返回单个成员的资料 |
+| `group.muteMember(users, seconds)`、`group.unmuteMember(users)` | 禁言默认 120 秒，传 0 解除。返回 SDK 操作结果 |
+| `group.kickMember(users, blacklist = false)` | 移出成员，可选择同时加入黑名单。返回成功与否 |
+| `group.getMemberBlackList()`、`group.changeMemberBlackList(op, users)` | 查询黑名单或用 `add`、`del` 增删成员。操作结果中检查 `fail_openids` |
+| `group.getMuteState()`、`group.getAnnouncements()` | 查询禁言状态、群公告 |
+| `group.getRequestList()` | 汇总分页的入群申请列表。查询失败也可能得到空列表 |
+| `e.approve(allow, reason = '', blacklist = false)` | 在 `request.group.add` 事件上审批当前申请，返回成功与否。拒绝时可传理由和是否加入黑名单 |
+
+```js
+const members = await e.group.getMemberMap()
+const current = members.get(e.user_id)
+return e.reply(current?.nickname ?? '暂未查询到昵称')
+```
+
+入群申请可从 `e.flag` 取申请 ID，从 `e.comment` 取验证内容。确认审批人有权限且已作出决定后，调用 `e.approve(true)` 或 `e.approve(false, reason, false)`。适配器不会自动审批。QQ群的全体禁言、设置管理员、改名片、改头衔、主动退群和主动戳一戳目前没有实现。
+
+### 频道与频道私信
+
+| 接口 | 参数与结果 |
+| --- | --- |
+| `e.bot.getGuildList()`、`e.bot.getChannelList(guildId)` | 获取频道列表、指定频道下的子频道列表 |
+| `e.group.getMsg(id)`、`e.group.getPins()` | 获取消息、查询置顶记录 |
+| `e.pin()`、`e.group.pin(id)`、`e.group.unpin(id)` | 置顶当前消息或按消息 ID 置顶、取消置顶 |
+| `e.reaction(type, id)`、`e.deleteReaction(type, id)`、`e.getReactionMembers(type, id)` | 按表情类型与表情 ID 添加、删除回应或查询回应成员 |
+| `e.group.getRoles()`、`e.group.setMemberRole(userId, roleId, enabled)` | 查询频道身份组。`true` 分配，`false` 移除 |
+| `e.member.getPermissions()`、`e.member.setPermissions(permission)` | 获取或更新当前成员的子频道权限，传 SDK 权限对象 |
+| `e.group.muteMember(userId, seconds)`、`e.group.unmuteMember(userId)` | 禁言或解除禁言，一次指定一个频道成员 |
+| `e.group.muteAll(enabled, seconds)` | 开启或解除频道全员禁言，默认 120 秒 |
+| `e.friend.recallMsg(id)` | 在已有频道私信会话中按消息 ID 撤回 |
+
+### 事件、素材与分享
+
+云崽插件可以按事件类型匹配，直接使用 `Bot.on` 时监听基础事件 `request` 或 `notice`，再判断类型字段。不要对同一个事件重复注册处理逻辑。
+
+- 入群申请匹配 `request.group.add`。互动匹配 `notice.group.action`、`notice.friend.action` 或 `notice.guild.action`。`e.replyAction(0)` 回执成功，另发消息时使用事件提供的 `e.reply(msg)`。频道通知只有带子频道 ID 时才有这个回复方法。
+- 频道成员和表情变动可在 `notice.guild` 下查看 `e.sub_type`。子频道、论坛和开放论坛分别使用 `notice.channel`、`notice.forum`、`notice.open_forum`。审核通知按对应场景分发。
+- QQBot 的 `e.bot.uploadMediaImage(file, name)` 返回含 `image_id` 的上传结果，`e.bot.getMediaImages()` 返回有效图片列表，`e.bot.deleteMediaImage(imageId)` 按 ID 删除素材。`e.bot.getGenerateUrl(callbackData)` 返回分享链接。
+
+## 排查问题
+
+| 现象 | 先检查 |
+| --- | --- |
+| 看不到账号 | 是否修改了 `config/config/token.yaml` 的 `token` 块，是否重复写了顶层键，缩进是否使用空格 |
+| 提示“请配置 AppSecret”或获取访问凭证失败 | `secret` 是否填在该 AppID 下，凭证是否配套，网络能否访问 QQ API。不要贴出凭证 |
+| 能查看账号却收不到消息 | 检查 `model`、沙箱与正式环境、测试范围、事件权限。WebSocket 去掉未获授权的额外订阅，Webhook 核对平台事件勾选 |
+| 修改配置后没有变化 | 修改连接参数后强制重连，删除账号或修改监听地址后重启 |
+| Webhook 验证失败、404 或 401 | 检查 HTTPS 域名、端口、转发路径与 AppID 请求头。401 再检查签名头、原始请求体、对应账号密钥和服务器时钟。浏览器直接访问发送的是 GET，不能代替平台验证 |
+| 文字正常，图片失败 | 先以 `markdown.type: 0` 发送普通图片。只有模板图片失败时，再从公网检查临时文件地址、`baseUrl` 和 `/api/File/` 的代理规则，确认文件尚未过期 |
+| 频道私信缺少会话 ID | 在现有私信里回复，或传来源频道、用户和消息创建会话 |
+
+更多平台约束见 [QQ 消息收发](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)。旧版独立频道插件的记录见[历史更新日志](CHANGELOG_qg.md)。

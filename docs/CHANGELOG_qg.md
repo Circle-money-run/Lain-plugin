@@ -1,3 +1,5 @@
+> 此页保留独立 QQ 频道插件合并前的历史记录。当前版本请查阅 [Lain-plugin 更新日志](../CHANGELOG.md)和 [QQBot 接入指南](./QQBot.md)。
+
 # 0.5.2
 
 * 合并到`Lain-plugin`

@@ -1,27 +1,29 @@
-# 示例配置
+# 此文件为模板。启动后请编辑 plugins/Lain-plugin/config/config/token.yaml。
+# default 仅供参考。把账号写在文件末尾的 token 下，示例见 docs/QQBot.md。
 default:
   "default":
-    model: 0                              # 0-全部启用  1-仅启用QQ频道  2-仅启用QQ群Bot  3-不启用
+    model: 0                              # 0 群聊、单聊和频道，1 频道和频道私信，2 群聊和单聊，3 停用
     appid: "default"                      # AppID
     sandbox: false                        # 沙盒  true-开启  false-关闭
-    allMsg: true                          # QQ频道接收全部消息  true-私域  false-公域
-    secret:                               # AppSecret
-    mode: websocket
-    port: 8080
-    path: /qqbot/webhook
+    allMsg: false                         # 频道订阅，公域为 false，私域为 true
+    secret:                               # AppSecret，仅在本地填写
+    mode: websocket                       # websocket 或 webhook，与上面的 model 分开设置
+    port: 8080                            # Webhook 本地端口
+    path: /qqbot/webhook                  # Webhook 回调路径
     newapi: false                         # 使用新版 OpenAPI 域名 api.bot.qq.com
-    intents: []                           # 额外事件订阅（需先在开放平台开通权限）
+    intents: []                           # WebSocket 额外订阅，Webhook 事件在平台勾选
     maxRetry: 10                          # 重连次数
     markdown:                             # QQBot高阶能力
       id:                                 # 模板ID
-      type: 0                             # 0-关闭  1-全局  2-正则模式  3-按钮模式   详情请查看文档
+      type: 0                             # 0 关闭，1 全局，2 按规则，3 追加按钮，4 自定义转换
       text: text_start                    # markdown模板文字键
       img_dec: img_dec                    # markdown模板图片宽高键
       img_url: img_url                    # markdown模板图片url键
     other:                                # 其他配置
       Prefix: true                        # QQ频道、QQ群Bot前缀转换 [/] => [#]   true-开启  false-关闭
-      QQCloud:                            # QQ群Bot => QQ图床，填写QQ号。需使用QQ发送图片
+      QQ:                                 # 可选的 QQ 图床账号，会尝试发送图片，建议留空
       Tips: false                         # QQ群Bot => 进入新群后，发送防倒卖提示  true-开启  false-关闭
       Tips-GroupId:                       # QQ群Bot => 防倒卖提示中的QQ群号
 
+# 在此键下按 AppID 分别添加账号，键名与 appid 一致。不要重复写 token。
 token:
