@@ -18,7 +18,7 @@
 ```
 git clone --depth=1 https://gitee.com/lylnspace/Lain-plugin ./plugins/Lain-plugin
 ```
-### Gtihub:
+### GitHub
 ```
 git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
 ```
@@ -48,6 +48,17 @@ https://gitee.com/lylnspace/yenai-plugin
 请点击查看对应教程~
 PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
+### QQ 官方机器人
+
+[QQBot 接入与开发指南](./docs/QQBot.md)涵盖群聊、单聊、频道与频道私信，包含 WebSocket 和 Webhook 两套可复制的配置。
+
+1. 本版使用 `@windtrace/qq-group-bot`。从旧版升级后在云崽根目录运行 `pnpm install --filter lain-plugin`。
+2. 在 `plugins/Lain-plugin/config/config/token.yaml` 顶层的 `token` 下添加账号。填写 `appid` 和 `secret`，不要仅修改 `default` 示例，也不要把 AppSecret 发到聊天或提交到 Git。
+3. 只接群聊和单聊选 `model: 2`，只接频道选 `model: 1`，全部接入选 `model: 0`。默认连接方式是 WebSocket。使用 [Webhook](./docs/QQBot.md#webhook) 时还要配置公网 HTTPS 回调与订阅事件。
+4. 重启云崽，或由主人发送 `#Lain重连QQBot` 启动新增账号。修改已连接账号的参数后，用 `#Lain强制重连QQBot`。在可用的测试群中 @机器人 发送一条指令，确认能收到回复。
+
+[管理命令](./docs/QQBot.md#管理命令) · [图片与语音](./docs/QQBot.md#媒体) · [开发接口](./docs/QQBot.md#开发接口) · [常见问题](./docs/QQBot.md#排查问题)
+
 <details><summary>标准输入</summary><blockquote>
  作用：在控制台和在QQ一样执行指令，用于无法登录QQ情况下想执行指令。
 
@@ -67,8 +78,6 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 - [PC微信](./docs/WeChat.md)
 
 - [Shamrock](./docs/Shamrock.md)
-
-- [QQBot(群和频道)](./docs/QQBot.md)
 
 - [网页版微信](./docs/WeXin.md)
 
@@ -157,6 +166,7 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 - [OpenShamrock](https://github.com/whitechi73/OpenShamrock)
 - [ComWeChat](https://github.com/JustUndertaker/ComWeChatBotClient)
 - [wechat4u](https://github.com/nodeWechat/wechat4u/blob/master/run-core.js)
+- [@windtrace/qq-group-bot](https://www.npmjs.com/package/@windtrace/qq-group-bot)
 - [qq-group-bot](https://github.com/lc-cn/qq-group-bot)
 - [QQBot按钮库](https://gitee.com/lava081/button)
 - [xiaoye12123](https://gitee.com/xiaoye12123)

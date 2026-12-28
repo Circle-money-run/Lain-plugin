@@ -1,3 +1,13 @@
+## 未发布
+
+### QQBot 与 QQ 频道
+
+- 将 `qq-official-bot` 迁移至 `@windtrace/qq-group-bot`。升级后在云崽根目录运行 `pnpm install --filter lain-plugin`，为每个启用的账号配置 AppID 和 AppSecret，再重启云崽。仅有旧静态 Token 的账号需要补填 `secret`。
+- 按账号选择 WebSocket 或 Webhook。支持多账号共享回调、地址验证、签名和时间戳检查。按 AppID 合并并发连接，修复重复事件、强制重连与停止后的资源清理问题。
+- 增加群成员管理、黑名单、入群申请审批、单聊输入状态与流式回复、互动按钮回执、图片素材和分享链接。修正引用回复、私聊撤回与 Markdown 发送失败后的回退。
+- 增加频道身份组、子频道权限、表情回应、置顶及频道私信处理，补充论坛和审核通知。
+- 更新[接入指南](./docs/QQBot.md)和[默认配置](./config/defSet/token.yaml)。可选的 QQ 图床字段为 `other.QQ`，默认留空。普通图片在关闭自动 Markdown 时可直接交给 SDK。
+
 ## [1.7.2](https://gitee.com/lylnspace/Lain-plugin/commits/master) (2024-09-21)
 
 ### Fix
