@@ -1,21 +1,22 @@
 import fs from 'fs'
+import path from 'node:path'
 import { createInterface } from 'readline'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
-const uin = 'stdin'
-import _ from "lodash"
 import { fileTypeFromBuffer } from 'file-type'
-const path = process.cwd() + '/resources/stdin/imgs'
+
+const uin = 'stdin'
+const mediaDir = path.resolve('resources', 'stdin', 'imgs')
+const mediaLabels = { image: '图片', record: '音频', video: '视频' }
 
 export default async function stdin () {
   if (Bot[uin]) return
-  common.mkdirs(path)
+  common.mkdirs(mediaDir)
 
   /** 自定义标准输入头像 */
-  let avatar = process.cwd() + '/plugins/Lain-plugin/resources/stdin/default_avatar.jpg'
-  if (fs.existsSync(process.cwd() + '/plugins/Lain-plugin/resources/stdin/avatar.jpg')) {
-    avatar = process.cwd() + '/plugins/Lain-plugin/resources/stdin/avatar.jpg'
-    }
+  const avatarDir = path.resolve('plugins', 'Lain-plugin', 'resources', 'stdin')
+  const customAvatar = path.join(avatarDir, 'avatar.jpg')
+  const avatar = fs.existsSync(customAvatar) ? customAvatar : path.join(avatarDir, 'default_avatar.jpg')
 
   /** 构建基本参数 */
   Bot[uin] = {
@@ -64,6 +65,8 @@ export default async function stdin () {
 
 async function makeBuffer(file) {
   if (Buffer.isBuffer(file)) return file
+  if (file instanceof Uint8Array) return Buffer.from(file)
+  if (typeof file !== 'string') return
   if (file.match(/^base64:\/\//))
     return Buffer.from(file.replace(/^base64:\/\//, ''), 'base64')
   else if (file.match(/^https?:\/\//))
@@ -73,17 +76,11 @@ async function makeBuffer(file) {
   return file
 }
 
-async function fileType(data) {
-  const file = {}
-  try {
-    file.url = _.truncate(data, { length: 100 })
-    file.buffer = await makeBuffer(data)
-    file.type = await fileTypeFromBuffer(file.buffer)
-    file.path = `${path}/${Date.now()}.${file.type.ext}`
-  } catch (err) {
-    common.error(uin, `文件类型检测错误：${logger.red(err)}`)
-  }
-  return file
+function saveBuffer (buffer, filename, label) {
+  const filePath = path.join(mediaDir, filename)
+  fs.writeFileSync(filePath, buffer)
+  const size = (buffer.length / 1024).toFixed(1)
+  common.info(uin, `${label}已保存（${size} KB） ${logger.cyan(filePath)}`)
 }
 
 function msg (msg) {
@@ -179,10 +176,6 @@ async function sendMsg(msg) {
     else if (!i.data)
       i = { type: i.type, data: { ...i, type: undefined } }
 
-    let file
-    if (i.data.file)
-      file = await fileType(i.data.file)
-
     switch (i.type) {
       case 'text':
         i.data.text = String(i.data.text).trim()
@@ -192,17 +185,18 @@ async function sendMsg(msg) {
         common.info(uin, `发送文本：${i.data.text}`)
         break
       case 'image':
-        common.info(uin, `发送图片：${file.url}\n文件已保存到：${logger.cyan(file.path)}`)
-        fs.writeFileSync(file.path, file.buffer)
-        break
       case 'record':
-        common.info(uin, `发送音频：${file.url}\n文件已保存到：${logger.cyan(file.path)}`)
-        fs.writeFileSync(file.path, file.buffer)
+      case 'video': {
+        const buffer = await makeBuffer(i.data.file ?? i.data.url)
+        const label = mediaLabels[i.type]
+        if (!Buffer.isBuffer(buffer)) {
+          common.error(uin, `${label}保存失败，未读取到文件内容`)
+          break
+        }
+        const type = await fileTypeFromBuffer(buffer)
+        saveBuffer(buffer, `${Date.now()}.${type?.ext || 'bin'}`, label)
         break
-      case 'video':
-        common.info(uin, `发送视频：${file.url}\n文件已保存到：${logger.cyan(file.path)}`)
-        fs.writeFileSync(file.path, file.buffer)
-        break
+      }
       case 'reply':
         break
       case 'at':
@@ -221,16 +215,15 @@ async function sendMsg(msg) {
   return { message_id: 'test123456' }
 }
 
-async function sendFile(file, name = path.basename(file)) {
+async function sendFile(file, name) {
   const buffer = await makeBuffer(file)
   if (!Buffer.isBuffer(buffer)) {
     common.error(uin, `发送文件错误：找不到文件 ${logger.red(file)}`)
     return false
   }
 
-  const files = `${path}/${Date.now()}-${name}`
-  common.info(uin, `发送文件：${file}\n文件已保存到：${logger.cyan(files)}`)
-  return fs.writeFileSync(files, buffer)
+  const filename = name || (typeof file === 'string' && !file.startsWith('base64://') ? path.basename(file) : 'file.bin')
+  return saveBuffer(buffer, `${Date.now()}-${path.basename(filename)}`, '文件')
 }
 
 function sendForwardMsg(msg) {
