@@ -156,7 +156,7 @@ export default class Discord {
 
         // 消息监听
         this.bot.on("messageCreate", async data => {
-            const message = await this.dcToIcqq(this.id, data);
+            const message = await this.toMiaoEvent(this.id, data);
             if (message) { Bot.emit("message", message); }
             return true;
         });
@@ -205,11 +205,11 @@ export default class Discord {
     }
 
     /**
-     * 构造ICQQ消息并传递给喵崽, 如果有未知消息会打印警告.
+     * 构造喵崽消息事件, 如果有未知消息会打印警告.
      * @param {String} id 机器人id
      * @param {Object} event 消息数据
      */
-    async dcToIcqq(id, event) {
+    async toMiaoEvent(id, event) {
         // 过滤自己的消息...
         if (this.botCfg.ignore_self && !event.chatHistoryFnc && `dc_${event.author.id}` === id) { return false; }
 
@@ -438,7 +438,7 @@ export default class Discord {
      * @param {Boolean} quote | 是否引用回复
      * @returns {Object} | 返回构造好的消息对象
      */
-    async icqqToDc(data, message, quote = false) {
+    async toDiscordMessage(data, message, quote = false) {
         const cfg = YAML.parse(fs.readFileSync(this.cfgPath, "utf8"));
         if (!Array.isArray(message)) { message = [message]; }
 
@@ -455,7 +455,7 @@ export default class Discord {
             if (typeof item != "object") { item = { type: "text", text: item }; }
             if (!item.type && item?.data?.type === "test" && item?.data?.text === "forward") { item.type = "node"; item.data = item.msg }
             else if (Array.isArray(item)) {
-                const itm = await this.icqqToDc(data, item, false);
+                const itm = await this.toDiscordMessage(data, item, false);
                 item.length > 1 ? content += itm.content.toString() + '\n' : content += itm.content;
                 itm.attach.length > 0 ? attach = attach.concat(itm.attach) : '';
                 itm.buttons.length > 0 ? buttons.concat(itm.buttons) : '';
@@ -550,7 +550,7 @@ export default class Discord {
                 // 转发消息
                 case "node":
                     for (const itm of item.data) {
-                        const msg = await this.icqqToDc(data, itm);
+                        const msg = await this.toDiscordMessage(data, itm);
                         if (msg.logMsg) { logMsg += msg.logMsg; }
                         if (msg.content) { content += msg.content; }
                         if (msg.attach) { attach.push(...msg.attach); }
@@ -698,7 +698,7 @@ export default class Discord {
             event.content = data.customId;
             event.author = data.user;
 
-            return await this.dcToIcqq(id, event);
+            return await this.toMiaoEvent(id, event);
         }
         else { common.warn(id, `未知按钮类型: ${data.type}`); }
     }
@@ -718,7 +718,7 @@ export default class Discord {
         const event = Object.assign(newData);
         event.author = oldData.author;
 
-        return await this.dcToIcqq(id, event);
+        return await this.toMiaoEvent(id, event);
     }
 
     /**
@@ -729,7 +729,7 @@ export default class Discord {
      * @returns {Object|Boolean} | 返回发送结果
      */
     async sendMsg(data, message, quote = false) {
-        const { content, attach, buttons, embeds, ephemeral, logMsg } = await this.icqqToDc(data, message, quote);
+        const { content, attach, buttons, embeds, ephemeral, logMsg } = await this.toDiscordMessage(data, message, quote);
 
         const msg = new MessagePayload(data.channel, {
             content,
@@ -974,8 +974,8 @@ export default class Discord {
 
         // 格式化消息
         const formatMsg = Array.isArray(targetMessage)
-            ? await Promise.all(targetMessage.map(async item => await this.dcToIcqq(id, item)))
-            : await this.dcToIcqq(id, targetMessage);
+            ? await Promise.all(targetMessage.map(async item => await this.toMiaoEvent(id, item)))
+            : await this.toMiaoEvent(id, targetMessage);
 
         // 返回消息
         return Array.isArray(formatMsg) ? formatMsg : [formatMsg];

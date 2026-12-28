@@ -90,7 +90,7 @@ export class kookCfg extends plugin {
         await fs.writeFileSync(kookCfgPath, YAML.stringify(cfg));
         e.reply([`KOOK按钮发送已${cfg.sendButton ? "开启" : "关闭"}\n`,
             `请手动将lib/plugins/loader.js中 'segment.button () => ""' 修改为 'segment.button = (...data) => { return { type: 'button', data: data } }'\n`,
-            `请注意: 该修改会影响喵崽icqq的发送, 请谨慎修改\n`,
+            `修改全局 segment.button 会影响喵崽主账号的消息发送，请谨慎修改。\n`,
             `\n重启后生效~`
         ]);
     }

@@ -3,14 +3,14 @@ import { createInterface } from 'readline'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
 const uin = 'stdin'
-const pluginsLoader = (await import("../../../../lib/plugins/loader.js")).default
 import _ from "lodash"
 import { fileTypeFromBuffer } from 'file-type'
 const path = process.cwd() + '/resources/stdin/imgs'
 
-common.mkdirs(path)
-
 export default async function stdin () {
+  if (Bot[uin]) return
+  common.mkdirs(path)
+
   /** 自定义标准输入头像 */
   let avatar = process.cwd() + '/plugins/Lain-plugin/resources/stdin/default_avatar.jpg'
   if (fs.existsSync(process.cwd() + '/plugins/Lain-plugin/resources/stdin/avatar.jpg')) {
@@ -44,7 +44,7 @@ export default async function stdin () {
     }
   }
 
-  Bot.adapter.unshift(uin)
+  if (!Bot.adapter.includes(uin)) Bot.adapter.unshift(uin)
 
   /** 监听控制台输入 */
   const rl = createInterface({
@@ -53,16 +53,12 @@ export default async function stdin () {
   })
 
   rl.on('SIGINT', () => { rl.close(); process.exit() })
-  
-  function getInput() {
-    rl.question('', async (input) => {
-        common.info(uin, `系统信息：${input}`)
-        await pluginsLoader.deal(msg(input.trim()))
-        getInput()
-    })
-}
-getInput()
-  rl.on('line', async (input) => await Bot.emit('message', msg(input.trim())))
+
+  rl.on('line', input => {
+    const text = input.trim()
+    if (text) Bot.emit('message', msg(text))
+  })
+  common.info('Lain-plugin', '标准输入已开启')
   await common.init('Lain:restart:stdin')
 }
 
@@ -243,5 +239,3 @@ function sendForwardMsg(msg) {
     messages.push(sendMsg(message))
   return { data: messages }
 }
-
-common.info('Lain-plugin', '标准输入适配器加载完成')

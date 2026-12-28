@@ -62,7 +62,7 @@ class LagrangeCore {
   /** 消息事件 */
   async message (data) {
     /** 转置消息后给喵崽 */
-    await Bot.emit('message', await this.ICQQEvent(data))
+    await Bot.emit('message', await this.toMiaoEvent(data))
   }
 
   /** 自身消息事件 */
@@ -72,7 +72,7 @@ class LagrangeCore {
     await common.sleep(1500)
     if (await redis.get(`LagrangeCore:${this.id}:${data.message_id}`)) return
     /** 转置消息后给喵崽 */
-    await Bot.emit('message', await this.ICQQEvent(data))
+    await Bot.emit('message', await this.toMiaoEvent(data))
   }
 
   /** 通知事件 */
@@ -104,7 +104,7 @@ class LagrangeCore {
         } else {
           lain.info(this.id, `群消息撤回：<${data.group_id}>${data.operator_id} 撤回 ${data.user_id}的消息 ${data.message_id}`)
         }
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       case 'group_increase': {
         data.notice_type = 'group'
         let subType = data.sub_type
@@ -123,7 +123,7 @@ class LagrangeCore {
             }
           }
         }
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       }
       case 'group_decrease': {
         data.notice_type = 'group'
@@ -142,7 +142,7 @@ class LagrangeCore {
             ? `成员<${data.user_id}>被<${data.operator_id}>踢出群聊：<${data.group_id}>`
             : `成员<${data.user_id}>退出群聊<${data.group_id}>`)
         }
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       }
       case 'group_admin': {
         data.notice_type = 'group'
@@ -172,7 +172,7 @@ class LagrangeCore {
           }
           Bot[this.id].gml.set(data.group_id, { ...gml })
         }
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       }
       case 'group_ban': {
         data.notice_type = 'group'
@@ -193,19 +193,19 @@ class LagrangeCore {
         }
         // 异步加载或刷新该群的群成员列表以更新禁言时长
         this.loadGroupMemberList(data.group_id)
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       }
       case 'poke':
         if (!data.group_id) {
           lain.info(this.id, `好友<${data.user_id}>戳了戳<${data.target_id}>`)
           data.notice_type = 'friend'
           data.operator_id = data.user_id
-          return await Bot.emit('notice', await this.ICQQEvent(data))
+          return await Bot.emit('notice', await this.toMiaoEvent(data))
         } else {
           lain.info(this.id, `群<${data.group_id}>成员<${data.user_id}>戳了戳<${data.target_id}>`)
           data.notice_type = 'group'
           data.operator_id = data.user_id
-          return await Bot.emit('notice', await this.ICQQEvent(data))
+          return await Bot.emit('notice', await this.toMiaoEvent(data))
         }
       case 'notify':
         switch (data.sub_type) {
@@ -247,7 +247,7 @@ class LagrangeCore {
         user.card = data.card_new
         gml[data.user_id] = user
         Bot[this.id].gml.set(data.group_id, gml)
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       }
       case 'friend_recall':
         data.sub_type = 'recall'
@@ -257,10 +257,10 @@ class LagrangeCore {
           data = { ...data, ...fl }
         } catch { }
         lain.info(this.id, `好友消息撤回：<${data.user_name}(${data.user_id})> ${data.message_id}`)
-        return await Bot.emit('notice', await this.ICQQEvent(data))
+        return await Bot.emit('notice', await this.toMiaoEvent(data))
       default:
     }
-    return await Bot.emit('notice', await this.ICQQEvent(data))
+    return await Bot.emit('notice', await this.toMiaoEvent(data))
   }
 
   /** 请求事件 */
@@ -320,7 +320,7 @@ class LagrangeCore {
         break
       }
     }
-    return await Bot.emit('request', await this.ICQQEvent(data))
+    return await Bot.emit('request', await this.toMiaoEvent(data))
   }
 
   /** 注册Bot */
@@ -776,8 +776,8 @@ class LagrangeCore {
     return await api.get_prohibited_member_list(this.id, group_id)
   }
 
-  /** 转换消息为ICQQ格式 */
-  async ICQQEvent (data) {
+  /** 转换消息为喵崽事件格式 */
+  async toMiaoEvent (data) {
     const { post_type, group_id, user_id, message_type, message_id, sender } = data
     /** 初始化e */
     let e = data
@@ -788,7 +788,7 @@ class LagrangeCore {
       const { message, ToString, raw_message, log_message, source, file } = await this.getMessage(data.message, group_id)
 
       /** 通用数据 */
-      e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
+      e.uin = this.id
       e.message = message
       e.raw_message = raw_message
       e.log_message = log_message

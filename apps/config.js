@@ -31,7 +31,7 @@ export class adapter extends plugin {
           permission: 'master'
         },
         {
-          reg: /^#QQ(群|Bot|频道)?账号/i,
+          reg: /^#QQ(群|Bot|频道)账号$/i,
           fnc: 'account',
           permission: 'master'
         },

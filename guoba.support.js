@@ -235,12 +235,6 @@ export function supportGuoba () {
           }
         },
         {
-          field: 'other.ICQQtoFile',
-          label: 'ICQQ魔法文件',
-          bottomHelpMessage: '是否开启',
-          component: 'Switch'
-        },
-        {
           field: 'other.QQBotdau',
           label: 'QQBotdau统计',
           bottomHelpMessage: '是否开启QQBotdau统计功能',

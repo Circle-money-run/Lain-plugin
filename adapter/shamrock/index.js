@@ -62,7 +62,7 @@ class Shamrock {
   /** 消息事件 */
   async message (data) {
     /** 转置消息后给喵崽 */
-    await Bot.emit('message', await this.ICQQEvent(data))
+    await Bot.emit('message', await this.toMiaoEvent(data))
   }
 
   /** 自身消息事件 */
@@ -72,7 +72,7 @@ class Shamrock {
     await common.sleep(1500)
     if (await redis.get(`Shamrock:${this.id}:${data.message_id}`)) return
     /** 转置消息后给喵崽 */
-    await Bot.emit('message', await this.ICQQEvent(data))
+    await Bot.emit('message', await this.toMiaoEvent(data))
   }
 
   /** 通知事件 */
@@ -123,7 +123,7 @@ class Shamrock {
             }
           }
         }
-        return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.toMiaoEvent(data))
       }
       case 'group_decrease': {
         data.notice_type = 'group'
@@ -142,7 +142,7 @@ class Shamrock {
             ? `成员[${data.user_id}]被[${data.operator_id}]踢出群聊：[${data.group_id}}]`
             : `成员[${data.user_id}]退出群聊[${data.group_id}}]`)
         }
-        return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.toMiaoEvent(data))
       }
       case 'group_admin': {
         data.notice_type = 'group'
@@ -172,7 +172,7 @@ class Shamrock {
           }
           Bot[this.id].gml.set(data.group_id, { ...gml })
         }
-        return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.toMiaoEvent(data))
       }
       case 'group_ban': {
         data.notice_type = 'group'
@@ -193,7 +193,7 @@ class Shamrock {
         }
         // 异步加载或刷新该群的群成员列表以更新禁言时长
         this.loadGroupMemberList(data.group_id)
-        return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.toMiaoEvent(data))
       }
       case 'notify':
         switch (data.sub_type) {
@@ -233,7 +233,7 @@ class Shamrock {
         user.card = data.card_new
         gml[data.user_id] = user
         Bot[this.id].gml.set(data.group_id, gml)
-        return await Bot.emit('notice.group', await this.ICQQEvent(data))
+        return await Bot.emit('notice.group', await this.toMiaoEvent(data))
       }
       case 'friend_recall':
         data.sub_type = 'recall'
@@ -243,10 +243,10 @@ class Shamrock {
           data = { ...data, ...fl }
         } catch { }
         common.info(this.id, `好友消息撤回：[${data.user_name}(${data.user_id})] ${data.message_id}`)
-        return await Bot.emit('notice.friend', await this.ICQQEvent(data))
+        return await Bot.emit('notice.friend', await this.toMiaoEvent(data))
       default:
     }
-    return await Bot.emit('notice', await this.ICQQEvent(data))
+    return await Bot.emit('notice', await this.toMiaoEvent(data))
   }
 
   /** 请求事件 */
@@ -306,7 +306,7 @@ class Shamrock {
         break
       }
     }
-    return await Bot.emit('request', await this.ICQQEvent(data))
+    return await Bot.emit('request', await this.toMiaoEvent(data))
   }
 
   /** 注册Bot */
@@ -762,8 +762,8 @@ class Shamrock {
     return await api.get_prohibited_member_list(this.id, group_id)
   }
 
-  /** 转换消息为ICQQ格式 */
-  async ICQQEvent (data) {
+  /** 转换消息为喵崽事件格式 */
+  async toMiaoEvent (data) {
     const { post_type, group_id, user_id, message_type, message_id, sender } = data
     /** 初始化e */
     let e = data
@@ -774,7 +774,7 @@ class Shamrock {
       const { message, ToString, raw_message, log_message, source, file } = await this.getMessage(data.message, group_id)
 
       /** 通用数据 */
-      e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
+      e.uin = this.id
       e.message = message
       e.raw_message = raw_message
       e.log_message = log_message

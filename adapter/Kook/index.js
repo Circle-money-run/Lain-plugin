@@ -113,7 +113,7 @@ export default class Kook {
         common.info(this.id, `Kook加载资源完成, 用时: ${(endTime - startTime) / 1000}s`);
     }
 
-    // 构造ICQQ消息并传递给喵崽, 如果有未知消息类型则会打印警告
+    // 构造喵崽消息事件, 如果有未知消息类型则会打印警告
     async makeMessage(id, event) {
         const data = {
             bot: Bot[id],

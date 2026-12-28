@@ -61,7 +61,7 @@ class OneBotv11 {
 
   /** 消息事件 */
   async message (data) {
-    await Bot.em('message', await this.ICQQEvent(data))
+    await Bot.em('message', await this.toMiaoEvent(data))
   }
 
   /** 自身消息事件 */
@@ -71,7 +71,7 @@ class OneBotv11 {
     await common.sleep(1500)
     if (await redis.get(`OneBotv11:${this.id}:${data.message_id}`)) return
     /** 转置消息后给喵崽 */
-    await Bot.em('message', await this.ICQQEvent(data))
+    await Bot.em('message', await this.toMiaoEvent(data))
   }
 
   /** 通知事件 */
@@ -103,7 +103,7 @@ class OneBotv11 {
         } else {
           common.info(this.id, `群消息撤回：[${data.group_id}]${data.operator_id} 撤回 ${data.user_id}的消息 ${data.message_id} `)
         }
-        return await Bot.em('notice.group.recall', await this.ICQQEvent(data))
+        return await Bot.em('notice.group.recall', await this.toMiaoEvent(data))
       case 'group_increase': {
         data.notice_type = 'group'
         let subType = data.sub_type
@@ -121,7 +121,7 @@ class OneBotv11 {
             }
           }
         }
-        return await Bot.em('notice.group.increase', await this.ICQQEvent(data))
+        return await Bot.em('notice.group.increase', await this.toMiaoEvent(data))
       }
       case 'group_decrease': {
         switch (data.sub_type) {
@@ -145,7 +145,7 @@ class OneBotv11 {
             ? `成员[${data.user_id}]被[${data.operator_id}]踢出群聊：[${data.group_id}}]`
             : `成员[${data.user_id}]退出群聊[${data.group_id}}]`)
         }
-        return await Bot.em('notice.group', await this.ICQQEvent(data))
+        return await Bot.em('notice.group', await this.toMiaoEvent(data))
       }
       case 'group_admin': {
         data.notice_type = 'group'
@@ -174,7 +174,7 @@ class OneBotv11 {
           }
           Bot[this.id].gml.set(data.group_id, { ...gml })
         }
-        return await Bot.em('notice.group', await this.ICQQEvent(data))
+        return await Bot.em('notice.group', await this.toMiaoEvent(data))
       }
       case 'group_ban': {
         data.notice_type = 'group'
@@ -195,7 +195,7 @@ class OneBotv11 {
         }
         // 异步加载或刷新该群的群成员列表以更新禁言时长
         this.loadGroupMemberList(data.group_id)
-        return await Bot.em('notice.group', await this.ICQQEvent(data))
+        return await Bot.em('notice.group', await this.toMiaoEvent(data))
       }
       case 'notify':
         switch (data.sub_type) {
@@ -238,7 +238,7 @@ class OneBotv11 {
         user.card = data.card_new
         gml[data.user_id] = user
         Bot[this.id].gml.set(data.group_id, gml)
-        return await Bot.em('notice.group', await this.ICQQEvent(data))
+        return await Bot.em('notice.group', await this.toMiaoEvent(data))
       }
       case 'friend_recall':
         data.sub_type = 'recall'
@@ -247,10 +247,10 @@ class OneBotv11 {
           let fl = Bot[this.id].fl.get(data.user_id)
           data = { ...data, ...fl }
         } catch { }
-        return await Bot.em('notice.friend', await this.ICQQEvent(data))
+        return await Bot.em('notice.friend', await this.toMiaoEvent(data))
       default:
     }
-    return await Bot.em('notice', await this.ICQQEvent(data))
+    return await Bot.em('notice', await this.toMiaoEvent(data))
   }
 
   /** 请求事件 */
@@ -310,7 +310,7 @@ class OneBotv11 {
         break
       }
     }
-    return await Bot.em('request', await this.ICQQEvent(data))
+    return await Bot.em('request', await this.toMiaoEvent(data))
   }
 
   /** 注册Bot */
@@ -676,7 +676,7 @@ class OneBotv11 {
     let data = await api.get_group_system_msg(this.id);
     const requests = await Promise.all(
       data?.join_requests.map(async (request) => {
-        return await this.ICQQEvent({
+        return await this.toMiaoEvent({
           ...request,
           post_type: 'request',
           request_type: 'group',
@@ -820,8 +820,8 @@ class OneBotv11 {
     return await api.get_prohibited_member_list(this.id, group_id)
   }
 
-  /** 转换消息为ICQQ格式 */
-  async ICQQEvent (data) {
+  /** 转换消息为喵崽事件格式 */
+  async toMiaoEvent (data) {
     const { post_type, group_id, user_id, message_type, message_id, sender } = data
     /** 初始化e */
     let e = data
@@ -832,7 +832,7 @@ class OneBotv11 {
       const { message, ToString, raw_message, log_message, source, file } = await this.getMessage(data.message, group_id)
 
       /** 通用数据 */
-      e.uin = this.id // ???鬼知道哪来的这玩意，icqq都没有...
+      e.uin = this.id
       e.message = message
       e.seq = e.message_seq
       e.raw_message = raw_message

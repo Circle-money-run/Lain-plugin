@@ -2,7 +2,7 @@ import fs from 'fs'
 import Yaml from 'yaml'
 
 const _path = process.cwd() + '/plugins/Lain-plugin/config'
-if (!fs.existsSync(process.cwd() + '/temp/WeXin')) fs.mkdirSync(process.cwd() + '/temp/WeXin')
+fs.mkdirSync('./temp/WeXin', { recursive: true })
 
 const packYZ = JSON.parse(fs.readFileSync('./package.json', 'utf-8'))
 const BotCfg = Yaml.parse(fs.readFileSync('./config/config/bot.yaml', 'utf8'))
