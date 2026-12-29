@@ -1,100 +1,64 @@
- ![Visitor Count](https://profile-counter.glitch.me/lylnspace-Lain-plugin/count.svg)
+# Lagrange.Core 适配器
 
-# 请注意，`Lagrange.Core`作者不接受任何形式的传播  
-# 请勿将`Lagrange.Core`在中国大陆任何公开的平台进行任何传播，特别是“B站”~  
-# 请勿对`Lagrange.Core`进行制作任何教程，包括于本插件的任何教程  
-# 谨记：上一个走的还是超时空猫猫。
+> [!CAUTION]
+> 请遵守 [Lagrange.Core](https://github.com/LagrangeDev/Lagrange.Core) 上游项目约定：不要在中国大陆公开平台传播客户端或制作公开推广教程。
 
-### 使用方法：
+`Lain-plugin` 通过反向 WebSocket（路径 `/LagrangeCore`）接入 `Lagrange.OneBot`（`e.adapter === 'LagrangeCore'`）。
 
-你需要自行前往[Lagrange.Core](https://github.com/LagrangeDev/Lagrange.Core)找到文件、sign
+## 接入步骤
 
-### Linux
-
-提权：
-```bash
-chmod +777 Lagrange.OneBot
-./Lagrange.OneBot
-```
-
-随后先进行关闭，进行下一步
-
-### windows
-
-解压，运行一次，随后关闭，进行下一步
-
-
-### 编辑`appsettings.json`
-
-在根目录打开`appsettings.json`
-
-修改为以下这样
+1. 自行准备 `Lagrange.OneBot` 程序与可用的签名服务（`SignServerUrl`）。
+2. 首次运行一次 `Lagrange.OneBot` 生成默认配置文件，然后关闭程序：
+   - **Linux**：赋予可执行权限后运行（例如 `chmod +x Lagrange.OneBot && ./Lagrange.OneBot`）。
+   - **Windows**：解压后运行一次，生成 `appsettings.json` 后关闭。
+3. 编辑 `appsettings.json`，配置 `SignServerUrl` 并在 `Implementations` 中启用 `ReverseWebSocket`：
 
 ```json
 {
-    "Logging": {
-        "LogLevel": {
-            "Default": "Information",
-            "Microsoft": "Warning",
-            "Microsoft.Hosting.Lifetime": "Information"
-        }
-    },
-    "SignServerUrl": "你需要自己找到sign，填写到这里",
-    "Account": {
-        "Uin": 0,
-        "Password": "",
-        "Protocol": "Linux",
-        "AutoReconnect": true,
-        "GetOptimumServer": true
-    },
-    "Message": {
-      "IgnoreSelf": true
-    },
-    "Implementations": [
-        {
-            "Type": "ReverseWebSocket",
-            "Host": "127.0.0.1",
-            "Port": 2955,
-            "Suffix": "/LagrangeCore",
-            "ReconnectInterval": 5000,
-            "HeartBeatInterval": 5000,
-            "AccessToken": ""
-        }
-    ]
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft": "Warning",
+      "Microsoft.Hosting.Lifetime": "Information"
+    }
+  },
+  "SignServerUrl": "填写你自己的签名服务地址",
+  "Account": {
+    "Uin": 0,
+    "Password": "",
+    "Protocol": "Linux",
+    "AutoReconnect": true,
+    "GetOptimumServer": true
+  },
+  "Message": {
+    "IgnoreSelf": true
+  },
+  "Implementations": [
+    {
+      "Type": "ReverseWebSocket",
+      "Host": "127.0.0.1",
+      "Port": 2955,
+      "Suffix": "/LagrangeCore",
+      "ReconnectInterval": 5000,
+      "HeartBeatInterval": 5000,
+      "AccessToken": ""
+    }
+  ]
 }
 ```
 
-**如果你的端口地址是云服务器，请自行更改**
-```json
-{
-    "Type": "ReverseWebSocket",
-    "Host": "192.168.1.1",
-    "Port": 8888,
-    "Suffix": "/LagrangeCore",
-    "ReconnectInterval": 5000,
-    "HeartBeatInterval": 5000,
-    "AccessToken": ""
-}
-```
+### 连接地址说明
 
+完整反向 WebSocket 地址为 `ws://127.0.0.1:2955/LagrangeCore`：
+- `Host`：同机部署保持 `127.0.0.1`。跨主机部署时填写云崽服务器 IP / 域名，并在云崽 `plugins/Lain-plugin/config/config/Config-Server.yaml` 中将 `host` 改为 `0.0.0.0` 并做好防火墙控制。
+- `Port`：对应 `Config-Server.yaml` 中的 `port`（默认 `2955`）。
+- `Suffix`：固定为 `/LagrangeCore`（区分大小写）。如希望走通用协议，也可改为 `/OneBotv11`（详见 [OneBot v11 / LLOneBot](OneBot.md)）。
 
-解释一下`ws://localhost:2955/LagrangeCore`这个地址
-- `ws://`这部分是固定的，无需更改
-- `localhost`这个是本地地址，如果你的喵崽在`云服务器`，请更换为云服务器的`公网IP地址`
-- `:2956`这部分是端口，需要使用`:`和`IP地址`连接起来，如需更改，请自行修改配置文件`config.yaml`或使用锅巴修改
-- `/Shamrock`这部分是固定的，无需更改
+4. 启动 Miao-Yunzai，再启动 `Lagrange.OneBot` 并按提示完成登录。
 
+## 能力支持
 
-# 适配进度
-
-没有注明的在下方的有需求并且我时间充裕的情况下会实现... 欢迎pr
-
-- [√] 接收`文本`、`表情`、`at`、`图片`消息
-- [√] 发送`文本`、`表情`、`at`、`图片`消息
-- [ ] 语音、视频、文件、合并转发
-- [√] 好友主动消息`Bot[BotQQ号].pickUser(user_id).sendMsg("主动消息")`
-- [√] 群聊主动消息`Bot[BotQQ号].pickGroup(group_id).sendMsg("主动消息")`
-- [√] 撤回消息
-
-
-如需使用`yenai-plugin`，请使用为`shamrock`专门适配的椰奶：[yenai-plugin](https://github.com/Zyy955/yenai-plugin)
+- [x] 收发文本、表情、@、图片、戳一戳
+- [x] 好友主动消息（`Bot[qq].pickUser(uid).sendMsg(...)`）与群聊主动消息（`Bot[qq].pickGroup(gid).sendMsg(...)`）
+- [x] 撤回消息与常见群通知事件
+- [ ] 语音、视频、文件与合并转发（如需更完整的 OneBot v11 能力，可尝试将 `Suffix` 切至 `/OneBotv11`）

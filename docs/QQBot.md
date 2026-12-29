@@ -93,11 +93,12 @@ token:
 | `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
 | `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
 | `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
+| `other.Tips`、`other.Tips-GroupId` | 进入新群后的防倒卖提示开关/内容及展示群号，默认关闭 |
 | `button.priority` | 群聊和单聊的[按钮优先级](#按钮优先级)，默认 `custom` |
 | `markdown.mode` | `auto`、`raw`、`template` 或 `legacy`，优先于 `markdown.type` |
 | `markdown.type` | 旧数字模式，默认 `0`，先确认普通消息可用，再配置模板 |
 
-只接频道时，使用 `model: 1` 并按权限选择 `allMsg`。同一个机器人同时接入群和频道时用 `model: 0`，不用重复填写 AppID。平台权限限制仍然生效。
+只接频道时，使用 `model: 1` 并按权限选择 `allMsg`。同一个机器人同时接入群和频道时用 `model: 0`，不用重复填写 AppID。平台权限限制仍然生效。频道的图片压缩阈值、二维码撤回时间及频道/子频道黑白名单另在 `plugins/Lain-plugin/config/config/Config-QQGuild.yaml` 中配置（详见[配置总览](Configuration.md#4-config-qqguildyamlqq-频道专属配置)）。
 
 ## 内置菜单
 
@@ -123,6 +124,9 @@ token:
 | `#Lain重连QQBot` | 启动新增或离线的账号，跳过正在连接、已经在线或已注册 Webhook 的账号 |
 | `#Lain强制重连QQBot` | 按当前配置重新创建客户端，适合修改密钥、连接模式、端口或订阅后使用。会影响配置中的其他账号 |
 | `#QQBot设置前缀 <AppID>:关闭` | 关闭指定账号的前缀转换。恢复时将 `关闭` 改成 `开启` |
+| `#QQBot设置QQ图床 <AppID>:<QQ号>` | 设置指定账号的 QQ 图床账号（不推荐，见[媒体](#媒体)） |
+| `#QQBot设置防倒卖 <AppID>:<内容>` / `#QQBot设置防倒卖群号 <AppID>:<群号>` | 设置进群防倒卖提示内容与群号 |
+| `#QQBotDAU [AppID]` / `#QQBotDAUpro [AppID]` | 查看当日、昨日及近 30 天平均 DAU；`pro` 输出月度趋势图（需开启 `Config-other.yaml` 中的 `QQBotdau` 且有历史归档） |
 | `#QQBot设置MD <AppID>:<模板ID>` | 设置指定账号的 Markdown 模板 |
 | `#QQBot小按钮 开` / `#QQBot小按钮 关` | 为当前 QQBot 强制开启或关闭小按钮 |
 | `#QQBot小按钮 123456789:开` / `#QQBot小按钮 123456789：默认` | 指定账号；`默认` 删除账号覆盖，跟随全局。当前账号可用 `#QQBot小按钮 默认` |
@@ -198,7 +202,7 @@ await e.reply(segment.qqbotMode('legacy', '仅本条使用普通消息'))
 await e.reply([{ type: 'markdown', content: '**标题**' }, { type: 'keyboard', id: 'KEYBOARD_ID' }])
 ```
 
-`segment.markdown`、`segment.button`、`segment.keyboard` 仅在宿主未提供时补充。使用 `Bot.QQBotMarkdown = async (e, content, scene) => content` 可处理群和单聊原生正文，返回非空字符串替换内容。文本按 Markdown 解释，勿直接拼入不可信指令标签。离线测试在插件目录运行 `node --test qqbot-markdown.test.mjs`。
+`segment.markdown`、`segment.button`、`segment.keyboard` 仅在宿主未提供时补充。使用 `Bot.QQBotMarkdown = async (e, content, scene) => content` 可处理群和单聊原生正文，返回非空字符串替换内容。文本按 Markdown 解释，勿直接拼入不可信指令标签。
 
 ### 原有模板模式
 

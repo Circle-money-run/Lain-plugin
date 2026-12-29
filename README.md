@@ -1,216 +1,143 @@
-# 这里是一处Lain-Plugin备份仓库，有一定修改
-## 简介
-`Lain-plugin` 是为 `Miao-Yunzai` 开发的多适配器插件，支持 OneBot v11、QQ 官方机器人、微信、KOOK 和 Discord 等平台。
+# Lain-plugin
 
+`Lain-plugin` 是面向 [Miao-Yunzai](https://github.com/yoimiya-kokomi/Miao-Yunzai) 的多平台适配器插件，支持 QQ 官方机器人（群聊 / 单聊 / 频道）、OneBot v11、LLOneBot、Lagrange.Core、Shamrock、KOOK、Discord、微信及控制台标准输入。
 
-### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
+## 快速开始
 
-## 使用
+### 1. 安装插件
 
-发送 `#Lain帮助` 或 `#铃音帮助` 查看常用命令。主人可进入全局、控制台、管理、QQBot、KOOK、Discord、三叶草和微信分类。没有键盘时直接发送图片中的分类命令，例如 `#LainQQBot帮助`。详见[内置菜单](docs/QQBot.md#内置菜单)。
+在 `Miao-Yunzai` 根目录执行以下任一命令：
 
-### 0. 可选设置
+```sh
+# GitHub
+git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
 
-仅通过适配器接入时，可在 Miao-Yunzai 的 `config/config/bot.yaml` 中设置 `skip_login: true`，跳过主框架的账号登录。
-
-### 1.安装插件
-
-在`Miao-Yunzai`根目录执行
-
-### Gitee:
-```
+# Gitee
 git clone --depth=1 https://gitee.com/lylnspace/Lain-plugin ./plugins/Lain-plugin
 ```
-### GitHub
-```
-git clone --depth=1 https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
-```
-### ghproxy安装:
-```
-git clone --depth=1 https://ghp.ci/https://github.com/Circle-money-run/Lain-plugin ./plugins/Lain-plugin
+
+### 2. 安装依赖
+
+在 `Miao-Yunzai` 根目录执行：
+
+```sh
+pnpm install --filter lain-plugin
 ```
 
-### 2.安装依赖
+如果 `sharp` 二进制下载失败，可先切换镜像源再安装：
 
-```
+```sh
+pnpm config set sharp_binary_host "https://npmmirror.com/mirrors/sharp"
+pnpm config set sharp_libvips_binary_host "https://npmmirror.com/mirrors/sharp-libvips"
 pnpm install -P
 ```
 
-`安装失败再用这个：`
-```
-pnpm config set sharp_binary_host "https://npmmirror.com/mirrors/sharp" && pnpm config set sharp_libvips_binary_host "https://npmmirror.com/mirrors/sharp-libvips" && pnpm install -P
-```
+> [!NOTE]
+> - 仅通过适配器运行、不需要主框架登录 ICQQ 时，可在 `Miao-Yunzai` 的 `config/config/bot.yaml` 中设置 `skip_login: true`。
+> - 从旧版升级至 1.8.0 后，请务必重新运行 `pnpm install --filter lain-plugin` 以安装 `@windtrace/qq-group-bot` 等依赖。
 
-### PS：若您使用的是ws地址是llonebot，请使用此椰奶进行点赞（止语的椰奶点不起）
-```
-https://gitee.com/lylnspace/yenai-plugin
-```
+### 3. 设置主人与查看帮助
 
-### 3.使用适配器
+- **查看帮助**：发送 `#Lain帮助` 或 `#铃音帮助`（主人可按分类查看 `#LainQQBot帮助`、`#LainKOOK帮助`、`#LainDiscord帮助`、`#Lain全局帮助` 等）。
+- **查看 ID / 版本**：发送 `#ID` 查看当前会话与个人 ID；发送 `#Lain版本` 查看当前版本与近期变更。
+- **设置主人**：
+  - 自身认领：发送 `#设置主人`，复制控制台输出的随机验证码回复即可。
+  - 主人授权：发送 `#设置主人@用户` 或 `#设置主人 <用户ID>`。
+  - 撤销 / 临时禁用：发送 `#取消主人@用户` / `#删除主人@用户`（删除自身需使用 `#强制删除主人`）；发送 `#禁用主人` / `#启用主人` 或 `#恢复主人` 可临时开关自身主人权限。
+- **更新插件**：主人发送 `#Lain更新` 或 `#铃音更新`（查看日志：`#铃音更新日志`；丢弃本地修改更新：`#Lain强制更新`）。
 
-请点击查看对应教程~
-PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
+## 适配器总览
 
-### 锅巴配置
+HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Config-Server.yaml` 修改）。
 
-在锅巴的 Lain-plugin 页面调整标准输入、清理任务、图片缩放、链接白名单、HTTP/WS、QQBot 和 KOOK/Discord。仅向可信管理员开放：修改监听地址可能暴露服务，代理和 WS 目标可能接收凭据。监听、启动任务等需下次启动生效，Discord 代理需重连。
+| 平台 / 协议 | `e.adapter` 标识 | 接入方式 | 默认连接地址 / 配置文件 | 文档 |
+| --- | --- | --- | --- | --- |
+| QQ 官方机器人（群聊 / 单聊） | `QQBot` | WebSocket / Webhook | `config/config/token.yaml` | [QQBot 与 QQ 频道](docs/QQBot.md) |
+| QQ 官方频道 | `QQGuild` | WebSocket / Webhook | `token.yaml` / `Config-QQGuild.yaml` | [QQBot 与 QQ 频道](docs/QQBot.md) |
+| OneBot v11 | `OneBotv11` | 反向 WS / 正向 WS | `ws://127.0.0.1:2955/OneBotv11` | [OneBot v11 / LLOneBot](docs/OneBot.md) |
+| LLOneBot | `LLOneBot` | 反向 WebSocket | `ws://127.0.0.1:2955/LLOneBot` | [OneBot v11 / LLOneBot](docs/OneBot.md) |
+| Lagrange.Core | `LagrangeCore` | 反向 WebSocket | `ws://127.0.0.1:2955/LagrangeCore` | [Lagrange.Core](docs/Lagrange.Core.md) |
+| Shamrock | `shamrock` | 反向 WS + 可选 HTTP | `ws://127.0.0.1:2955/Shamrock` | [Shamrock](docs/Shamrock.md) |
+| KOOK | `Kook` | 原生 v3 API + WebSocket | `config/config/Account.yaml` | [KOOK](docs/KOOK.md) |
+| Discord | `Discord` | Discord Gateway + REST | `config/config/Account.yaml` | [Discord](docs/Discord.md) |
+| PC 微信（ComWeChat） | `ComWeChat` | 反向 WebSocket | `ws://127.0.0.1:2955/ComWeChat` | [PC 微信](docs/WeChat.md) |
+| 网页版微信 | `WeXin` | 扫码登录（wechat4u） | `config/wx_*.json` | [网页版微信](docs/WeXin.md) |
+| 标准输入（控制台） | `stdin` | 终端交互 | `config/config/Config-Adapter.yaml` | [标准输入](docs/Stdin.md) |
 
-先在本机 `config/config/token.yaml` 配好账号，再编辑 QQBot 表格中对应 AppID；增删行不用于管理账号。小按钮选「跟随全局」会移除账号覆盖，Markdown 选「使用数字类型」才按 type 运行。KOOK 与 Discord 只改 `Account.yaml`；反代仅填 REST 保持字符串，追加网关、CDN 或媒体地址后转为映射。
+## 配置与管理文档
 
-空输入不清除配置，清空地址、含认证的代理、令牌和账号增删请在本机处理。不要在表单输入密钥。并行改过文件请先刷新再保存。
+- **[配置、锅巴面板与命令总览](docs/Configuration.md)**：完整列出 `config/config/` 下所有 YAML 文件字段、锅巴（Guoba）可视化配置的安全边界与热更新规则，以及全插件管理命令速查表。
+- **[QQBot 与 QQ 频道指南](docs/QQBot.md)**：涵盖 WebSocket / Webhook 接入、原生 Markdown、模板模式、小按钮与按钮优先级、图片与语音媒体、开发接口及排查手册。
+- **[更新日志](CHANGELOG.md)**：查看各版本变更与升级注意事项（旧版独立 QQ 频道插件记录见 [docs/CHANGELOG_qg.md](docs/CHANGELOG_qg.md)）。
 
-### QQ 官方机器人
+### 配置文件速览
 
-[QQBot 接入与开发指南](./docs/QQBot.md)涵盖群聊、单聊、频道与频道私信，包含 WebSocket 和 Webhook 两套可复制的配置。
+首次启动插件时，模板会自动复制到 `plugins/Lain-plugin/config/config/`（已有文件不会被覆盖）：
 
-1. 本版使用 `@windtrace/qq-group-bot`。从旧版升级后在云崽根目录运行 `pnpm install --filter lain-plugin`。
-2. 在 `plugins/Lain-plugin/config/config/token.yaml` 顶层的 `token` 下添加账号。填写 `appid` 和 `secret`，不要仅修改 `default` 示例，也不要把 AppSecret 发到聊天或提交到 Git。
-3. 只接群聊和单聊选 `model: 2`，只接频道选 `model: 1`，全部接入选 `model: 0`。默认连接方式是 WebSocket。使用 [Webhook](./docs/QQBot.md#webhook) 时还要配置公网 HTTPS 回调与订阅事件。
-4. 重启云崽，或由主人发送 `#Lain重连QQBot` 启动新增账号。修改已连接账号的参数后，用 `#Lain强制重连QQBot`。在可用的测试群中 @机器人 发送一条指令，确认能收到回复。
+| 文件 | 用途 |
+| --- | --- |
+| `Config-Server.yaml` | HTTP/WS 监听地址与端口、临时文件公网地址与有效期、正向 OneBot WS 客户端 |
+| `Config-Adapter.yaml` | 标准输入开关与昵称、PC/网页微信好友自动同意、Shamrock HTTP 与 GitHub 令牌 |
+| `Config-other.yaml` | 定时清理 Cron、QQBot DAU 统计开关、URL 白名单、渲染缩放比例 |
+| `Config-QQGuild.yaml` | QQ 频道图片压缩参数、二维码撤回时间、频道与子频道黑白名单 |
+| `token.yaml` | QQBot / QQGuild 账号列表、连接模式、Markdown、小按钮与按钮优先级 |
+| `Account.yaml` | KOOK 与 Discord 统一账号配置（旧 `Kook.yaml` / `Discord.yaml` 不再读取） |
 
-[管理命令](./docs/QQBot.md#管理命令) · [图片与语音](./docs/QQBot.md#媒体) · [开发接口](./docs/QQBot.md#开发接口) · [常见问题](./docs/QQBot.md#排查问题)
+> [!CAUTION]
+> 请勿将 `token.yaml`、`Account.yaml` 或任何包含 AppSecret、Bot Token、带认证代理地址的文件提交到 Git，也不要在群聊、日志或截图中暴露凭据。
 
-<details><summary>标准输入</summary><blockquote>
- 作用：在控制台和在QQ一样执行指令，用于无法登录QQ情况下想执行指令。
+## 开发者参考
 
- 直接把`控制台`当成您的QQ`输入指令`即可！
- 
- 在 `config/config/Config-Adapter.yaml` 中设置 `Stdin.state`，重启后生效。未设置时兼容读取 `Config-Server.yaml` 的 `stdin`。
+### 区分当前适配器
 
- 标准输入默认具有主人权限，请限制对控制台的访问。
+在插件代码中可通过 `e.adapter` 或 `Bot[uin].adapter` 识别消息来源平台：
 
- 支持大部分基础指令，类似于锅巴登录等，不支持显示图片、适配、语音。
-  
- 自定义椰奶状态头像：在`./plugins/Lain-plugin/resources`文件夹下方创建一个名称为`avatar.jpg`的图片
+| 适配器 | 标识值 | `Bot` 实例 ID 格式 |
+| --- | --- | --- |
+| QQ 官方群聊 / 单聊 | `QQBot` | `<AppID>` |
+| QQ 官方频道 | `QQGuild` | `qg_<AppID>` |
+| OneBot v11 | `OneBotv11` | `<QQ号>` |
+| LLOneBot | `LLOneBot` | `<QQ号>` |
+| Lagrange.Core | `LagrangeCore` | `<QQ号>` |
+| Shamrock | `shamrock` | `<QQ号>` |
+| KOOK | `Kook` | `ko_<BotID>` |
+| Discord | `Discord` | `dc_<BotID>` |
+| PC 微信 | `ComWeChat` | `<微信原始ID>` |
+| 网页版微信 | `WeXin` | `wx_<时间戳>` |
+| 标准输入 | `stdin` | `stdin` |
 
- 标准输入文件保存位置` ./resources/stdin `
- </blockquote></details>
+### 相关配套插件
 
-- [PC微信](./docs/WeChat.md)
-
-- [Shamrock](./docs/Shamrock.md)
-
-- [网页版微信](./docs/WeXin.md)
-
-- [Lagrange.Core](./docs/Lagrange.Core.md)
-
-
-<details><summary>LLOneBot</summary><blockquote>
-
-  下载安装 [LLOneBot](https://github.com/LLOneBot/LLOneBot)，启用反向 WebSocket，添加地址：
-
-  ```
-  ws://localhost:2955/LLOneBot
-  ```
-
-</blockquote></details>
-
-<details><summary>OneBotv11</summary><blockquote>
- 
-  ```
-  ws://localhost:2955/OneBotv11
-  ```
-
-</blockquote></details>
-
-KOOK 与 Discord 共用本机 `config/config/Account.yaml`（[默认模板](config/defSet/Account.yaml)），顶层分别为 `Kook` 和 `Discord`，各自保留 `bot` 数组和开关，不影响 QQBot 或其他平台。首次启动若无此文件，仅按默认模板创建空账号列表；已有 `Account.yaml` 不会被覆盖。旧 `Kook.yaml`、`Discord.yaml` 不再读取、迁移或生成，需使用的账号请在新文件中手动配置。请妥善保护新旧文件，勿提交或分享。
-
-若账号配置无效，请检查本机 YAML、令牌（字符串）、长编号（加引号）及布尔开关，修复后重新启动。写入冲突时请重试；若进程异常退出留下 `Account.yaml.lock` 空目录，确认没有实例写入后再移除。离线测试：`node --test accounts.test.mjs kook.test.mjs`。
-
-<details><summary>KOOK</summary><blockquote>
- 
- 使用原生 [KOOK v3 HTTP](https://developer.kookapp.cn/doc/http) 和 [WebSocket](https://developer.kookapp.cn/doc/websocket)，无需 KOOK SDK。在开发者中心选择 WebSocket 接收事件并授予所需权限。建议使用 Node.js 22 或更新版本。
-
- 在插件本机 `Account.yaml` 的 `Kook` 节点中配置，保留现有 `bot` 数组，每个账号一项，例如 `- { id: 1, name: "", uin: "", token: "替换为机器人令牌" }`。填写原始令牌，不加 `Bot ` 前缀；登录后自动回填 `name` 和 `uin`。不要在群聊、日志或截图中分享令牌。
-
- 主人私聊 `#kook状态列表` 查看配置顺序及连接状态，`#kook1上线`、`#kook1下线` 操作第一个账号，省略序号操作全部。`autoConnect` 控制启动登录；断线自动重连，手动下线停止重试。`sendCard`、`sendButton` 分别控制卡片和按钮，默认关闭，可用 `#kook开启卡片发送`、`#kook关闭按钮发送` 等即时切换。文件和按钮仍使用平台要求的卡片格式。
-
- 离线验证：在插件目录运行 `node --test kook.test.mjs`。
- 
-</blockquote></details>
-
-<details><summary>Discord</summary><blockquote>
- 
- 在本机 `Account.yaml` 的 `Discord` 节点中配置令牌，私聊 `#dc状态列表` 或 `#DC账号` 查看账号。
-
- 主人私聊 `#DC代理 http://127.0.0.1:7890` 设置 HTTP(S) 正向代理，`#DC反代 https://dc.example.com` 设置 REST 反向代理（自动补 `/api`）。`#DC代理`、`#DC反代` 不带地址分别清除正向或全部反向配置。`#DC代理状态` 仅展示已配置项目；`#DC重连` 会重新连接所有配置的 Discord 账号，包括已下线的账号。也可重启生效。建议从其他适配器的主人私聊操作，含密码的代理请只在本机填写。**只使用自己控制或信任的反代服务**，REST 和网关会传递机器人凭据。
-
-```yaml
-Discord:
-  # 保留现有 bot、autoConnect、sendButton
-  proxy: ""
-  reverseProxy:
-    api: https://dc.example.com/api
-    gateway: wss://dc.example.com/gateway
-    cdn: https://dc.example.com/cdn
-    media: https://dc.example.com/media
-```
-
- 未填写的反代项目使用官方地址。正向代理仅用于 Discord REST 和网关（含恢复连接），不更改其他适配器或外部下载器；同时配置时经正向代理访问反代。字符串 `reverseProxy` 仅改 REST，映射下的 `#DC反代 地址` 仅更新 `api`。网关使用与当前 SDK 版本配套的分片策略，依赖升级后需重新验证。
- 
-</blockquote></details>
-
-### 4.设置主人
-
-- 使用方法
-  - 方法1：发送`#设置主人`，随后复制发送控制台的验证码即可成为主人
-  - 方法2：发送`#设置主人@用户`，需要你是主人的情况下，指定此用户成为主人
-
-主人可通过`#取消主人@用户`或者`#删除主人@用户`
-
-## 插件更新
-
-- #铃音更新 or #Lain更新
-
-## 如何区分适配器
-
-- `e.adapter` || `Bot[uin].adapter`
-- 标准输入：`stdin`
-- QQ频道：`QQGuild`
-- Shamrock：`shamrock`
-- PC微信：`ComWeChat`
-- QQBot：`QQBot`
-- 网页版微信：`WeXin`
-- LagrangeCore: `LagrangeCore`
-- LLOneBot: `LLOneBot`
-- Kook: `Kook`
-- Discord: `Discord`
+- 适用于 `Lain-plugin` QQBot 的统计插件：[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
+- 适配 LLOneBot 点赞的椰奶插件：[lylnspace/yenai-plugin](https://gitee.com/lylnspace/yenai-plugin)
+- 适配 Shamrock 的椰奶插件：[Zyy955/yenai-plugin](https://github.com/Zyy955/yenai-plugin)
 
 ## 适配进度
 
+- [x] 标准输入（`stdin`）
+- [x] 跳过主框架登录（`skip_login`）
+- [x] QQ 官方机器人（群聊、单聊、频道、WebSocket & Webhook、原生 Markdown 与交互按钮）
+- [x] OneBot v11（反向 WS 与正向 WS 客户端）
+- [x] LLOneBot（由 XZhouQD 贡献基础实现）
+- [x] Lagrange.Core
+- [x] Shamrock
+- [x] KOOK（原生 v3 API 与网关，多账号）
+- [x] Discord（支持多账号及正/反向代理）
+- [x] PC 微信（ComWeChat）
+- [x] 网页版微信（wechat4u）
+- [x] 转发消息改发图片
 - [ ] 微信公众号适配器
-- [ ] Telegram适配器
-- [x] 标准输入
-- [x] 跳过登录QQ
-- [x] QQ频道适配器
-- [x] PC微信适配器
-- [x] 网页版微信适配器
-- [x] Shamrock适配器
-- [x] QQBot适配器
-- [x] LagrangeCore
-- [x] KOOK（原生 v3，网关及消息实现参考 [Yunzai-KOOK-Plugin](https://gitee.com/lylnspace/Yunzai-KOOK-Plugin/tree/5c2a2ccce2a89da9e0c9918ec15cb181a3566a9f)）
-- [x] Discord
-- [x] LLOneBot(XZhouQD贡献代码)
-- [x] 转发消息改发送图片(该方法来源于小叶姐姐的ws-plugin)
+- [ ] Telegram 适配器
 
 ## 特别鸣谢
 
-以下排名不分先后
+以下排名不分先后：
 
 - [Miao-Yunzai](https://github.com/yoimiya-kokomi/Miao-Yunzai)
-- [索引库](https://github.com/yhArcadia/Yunzai-Bot-plugins-index)
-- [OpenShamrock](https://github.com/whitechi73/OpenShamrock)
-- [ComWeChat](https://github.com/JustUndertaker/ComWeChatBotClient)
-- [wechat4u](https://github.com/nodeWechat/wechat4u/blob/master/run-core.js)
-- [@windtrace/qq-group-bot](https://www.npmjs.com/package/@windtrace/qq-group-bot)
-- [qq-group-bot](https://github.com/lc-cn/qq-group-bot)
-- [QQBot按钮库](https://gitee.com/lava081/button)
-- [xiaoye12123](https://gitee.com/xiaoye12123)
-- [Lagrange.Core](https://github.com/LagrangeDev/Lagrange.Core)
-- [LLOneBot](https://github.com/LLOneBot/LLOneBot)
-- [XZhouQD-Lain](https://github.com/XZhouQD/Lain-plugin)
-- [cnxysoft-Lain](https://github.com/cnxysoft/Lain-plugin)
-- [sky-summer-Lain](https://gitee.com/sky-summer/Lain-plugin)
-- [Yunzai-Kook-Plugin](https://github.com/TimeRainStarSky/Yunzai-KOOK-Plugin)
-- [ws-plugin](https://github.com/XasYer/ws-plugin)
-- [discord.js](https://discord.js.org)
+- [Yunzai-Bot-plugins-index](https://github.com/yhArcadia/Yunzai-Bot-plugins-index)
+- [@windtrace/qq-group-bot](https://www.npmjs.com/package/@windtrace/qq-group-bot) · [qq-group-bot](https://github.com/lc-cn/qq-group-bot) · [QQBot 按钮库](https://gitee.com/lava081/button)
+- [OpenShamrock](https://github.com/whitechi73/OpenShamrock) · [Lagrange.Core](https://github.com/LagrangeDev/Lagrange.Core) · [LLOneBot](https://github.com/LLOneBot/LLOneBot)
+- [ComWeChat](https://github.com/JustUndertaker/ComWeChatBotClient) · [wechat4u](https://github.com/nodeWechat/wechat4u)
+- [Yunzai-KOOK-Plugin](https://github.com/TimeRainStarSky/Yunzai-KOOK-Plugin) · [discord.js](https://discord.js.org)
+- [ws-plugin](https://github.com/XasYer/ws-plugin) · [xiaoye12123](https://gitee.com/xiaoye12123)
+- [XZhouQD-Lain](https://github.com/XZhouQD/Lain-plugin) · [cnxysoft-Lain](https://github.com/cnxysoft/Lain-plugin) · [sky-summer-Lain](https://gitee.com/sky-summer/Lain-plugin)
