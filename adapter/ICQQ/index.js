@@ -139,8 +139,13 @@ export default class IcqqManager {
       login: manualLogin,
       stop: stopFn,
       avatar: typeof sdk.pickFriend === 'function' ? sdk.pickFriend(id)?.getAvatarUrl?.() : '',
-      version: { id: 'ICQQ', name: 'ICQQ', version: `v${loaded.version}` },
-      apk: { display: loaded.pkgName || '@icqqjs/icqq', version: loaded.version },
+      // 登录及重连时 SDK 可能重新选择协议版本，按当前客户端读取。
+      get version () {
+        const name = sdk.apk?.display || loaded.icqq.Platform?.[sdk.config?.platform] || '未知平台'
+        const ver = sdk.apk?.ver || sdk.apk?.version || sdk.config?.ver
+        return { id: 'ICQQ', name, version: ver ? `v${String(ver).replace(/^v/i, '')}` : '' }
+      },
+      apk: { display: loaded.pkgName || '@icqqjs/icqq', ver: loaded.version, version: loaded.version },
       readMsg: async () => (await globalThis.redis?.get(`lain:recvMsg:ICQQ:${id}`)) || 0,
       MsgTotal: async (type = 'text') => (await globalThis.redis?.get(`lain:sendMsg:ICQQ:${id}:${type}`)) || 0
     }

@@ -82,7 +82,7 @@ Bot.lain = {
       /** 依赖包 */
       apk: {
         display: 'KOOK API',
-        version: 'v3'
+        version: '3'
       }
     },
     Discord: {
@@ -125,4 +125,9 @@ Bot.lain = {
       }
     }
   }
+}
+
+// 椰奶普通状态读取 apk.ver，Pro 状态读取 apk.version。
+for (const { apk } of Object.values(Bot.lain.adapter)) {
+  if (apk) apk.ver ??= apk.version
 }
