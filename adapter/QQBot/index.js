@@ -17,6 +17,20 @@ import Button from './plugins.js'
 
 lain.DAU = {}
 
+// 在异步转换前取走本次覆盖值；同次回复的分片和模板回退共用它。
+function replyOptions(event, source = {}) {
+  const { smallbtn } = event
+  if (typeof smallbtn === 'boolean') delete event.smallbtn
+  return { ...source, smallbtn }
+}
+
+// SDK Sender 只在聚合 button 行时读取 source.smallbtn，手工 keyboard 不参与。
+function buttonSource(source, config) {
+  const smallbtn = [source.smallbtn, config.smallbtn, Cfg.getConfig('token').smallbtn]
+    .find(value => typeof value === 'boolean') ?? false
+  return { ...source, smallbtn }
+}
+
 export default class adapterQQBot {
   /** 传入基本配置 */
   constructor(sdk) {
@@ -434,10 +448,10 @@ export default class adapterQQBot {
           event.group_id, event.user_id, approve ? 'approve' : 'decline', event.flag, reason, blacklist
         )
       }
-      event.reply = msg => this.sendGroupMsg(event.group_id, msg, source)
+      event.reply = msg => this.sendGroupMsg(event.group_id, msg, replyOptions(event, source))
     } else if (event.user_id) {
       event.friend = this.pickFriend(event.user_id)
-      event.reply = msg => this.sendFriendMsg(event.user_id, msg, source)
+      event.reply = msg => this.sendFriendMsg(event.user_id, msg, replyOptions(event, source))
     }
     if (!request) Bot.emit(`notice.${scene}`, event)
     Bot.emit(event.post_type, event)
@@ -906,7 +920,7 @@ export default class adapterQQBot {
     const plan = await this.getQQBot(data, event)
     const { reply } = plan
     const target = await this.resolveId(id, event, type)
-    const context = source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id })
+    const context = buttonSource(source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id }), event.bot.config)
     const result = await deliver(plan, async piece => {
       const payload = reply ? [reply, ...[piece].flat()] : piece
       const sent = group
@@ -920,15 +934,16 @@ export default class adapterQQBot {
 
   async sendReplyMsg(e, msg, quote = false) {
     if (typeof msg === 'string' && msg.includes('歌曲分享失败：')) return false
+    const options = buttonSource(replyOptions(e), e.bot.config)
     const plan = await this.getQQBot(msg, e)
     const reference = plan.reply || (quote && { type: 'reply', id: e.message_id })
-    const result = await deliver(plan, piece => this.sendMsg(e, piece, reference))
+    const result = await deliver(plan, piece => this.sendMsg(e, piece, reference, options))
     return this.returnResult(result)
   }
 
-  async sendMsg(e, msg, reference) {
+  async sendMsg(e, msg, reference, options) {
     const message = reference ? [reference, ...[msg].flat()] : msg
-    const source = reference?.event_id ? { event_id: reference.event_id } : { id: e.message_id }
+    const source = reference?.event_id ? { ...options, event_id: reference.event_id } : { ...options, id: e.message_id }
     const result = e.message_type === 'group'
       ? await this.sdk.sendGroupMessage(this.openId(e.group_id), message, source)
       : await this.sdk.sendPrivateMessage(this.openId(e.user_id), message, source)

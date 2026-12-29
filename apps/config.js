@@ -1,9 +1,10 @@
 // 机器人适配器
 import YAML from '../model/YamlHandler.js'
-import common from '../lib/common/common.js'
+import common from '../../../lib/common/common.js'
 import Cfg from '../lib/config/config.js'
 import { modeFor } from '../adapter/QQBot/markdown.js'
 
+const smallCommand = /^#QQ(?:群|Bot|频道)小按钮\s*(?:(\d+)\s*[:：]\s*)?(开|关|默认)\s*$/i
 const modeCommand = /^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:(\d+)\s*[:：]\s*)?(auto|raw|template|legacy|[0-4])\s*$/i
 const templateCommand = /^#QQ(?:群|Bot|频道)设置(?:MD|markdown)\s*(?:(\d+)\s*[:：]\s*)?(\d{9}_\d{10})\s*$/i
 
@@ -42,6 +43,11 @@ export class adapter extends plugin {
         {
           reg: /^#QQ(群|Bot|频道)设置(MD|markdown).+/i,
           fnc: 'markdown',
+          permission: 'master'
+        },
+        {
+          reg: smallCommand,
+          fnc: 'smallButton',
           permission: 'master'
         },
         {
@@ -142,8 +148,6 @@ export class adapter extends plugin {
   /** QQ群、频道Bot账号列表 */
   async account () {
     let list = []
-    // 允许主人在私聊中查看
-    // if (this.e.isGroup) return await this.reply('请私聊查看', true, { at: true })
 
     let tokenData = Cfg.getToken() // 假设这会返回 yaml 文件中整个 'token' 对象
     let tokens = tokenData ? Object.values(tokenData) : [];
@@ -173,57 +177,49 @@ export class adapter extends plugin {
       } else {
           baseInfo += ` (Websocket)`
       }
-      list.push(`${baseInfo}，Markdown 模式: ${markdownMode(i.markdown ?? {})}`)
+      list.push(`${baseInfo}，Markdown 模式: ${markdownMode(i.markdown ?? {})}，小按钮: ${i.smallbtn == null ? '跟随全局' : i.smallbtn ? '开' : '关'}`)
 
     })
 
-    // 之前的详细 YAML 输出方式对调试有用，但信息太长
-    /*
-    tokens.forEach(i => {
-      list.push(`
-${i.appid}:
-  model: ${i.model ?? 'N/A'} # 模式
-  appid: ${i.appid ?? 'N/A'}
-  sandbox: ${i.sandbox ?? false} # 沙箱
-  allMsg: ${i.allMsg ?? false} # 全量消息
-  token: ${i.token ? '***' : '未设置'} # 隐藏Token
-  secret: ${i.secret ? '***' : '未设置'} # 隐藏Secret
-  # --- 连接配置 ---
-  mode: ${i.mode || 'websocket'} # 连接模式
-  port: ${i.port || DEFAULT_WEBHOOK_PORT} # Webhook端口 (如果适用)
-  path: ${i.path || DEFAULT_WEBHOOK_PATH} # Webhook路径 (如果适用)
-  # --- Markdown ---
-  markdown:
-    id: ${i.markdown?.id ?? '未设置'} # 模板ID
-    type: ${i.markdown?.type ?? 0} # 模板类型
-  # --- 其他 ---
-  other:
-    Prefix: ${i.other?.Prefix ?? true} # 命令前缀
-    QQ: ${i.other?.QQ ?? '未设置'} # QQ图床用QQ号
-    Tips: ${i.other?.Tips ?? false} # 防倒卖提示内容
-    Tips-GroupId: ${i.other ? i.other['Tips-GroupId'] ?? '未设置' : '未设置'} # 防倒卖提示群号`)
-    })
-    */
-
-    // 使用私聊发送，避免刷屏
-    return await common.relpyPrivate(this.e.user_id, `QQ群、频道账号列表：\n${list.join('\n')}\n\n共 ${list.length} 个账号`)
-    // 如果你更希望在当前聊天窗口回复，可以使用下面这行
-    // return await this.reply(`QQ群、频道账号列表：\n${list.join('\n')}\n\n共 ${list.length} 个账号`);
+    const text = `QQ群、频道账号列表：\n${list.join('\n')}\n\n共 ${list.length} 个账号`
+    const e = this.e
+    try {
+      if (e.isPrivate && !e.isGroup) {
+        // 使用原私聊会话，避免宿主在发送失败时转发给其他主人。
+        if (e.replyNew) await e.replyNew(text)
+        else await this.reply(text)
+        return true
+      }
+      // 宿主好友接口会将 ID 转为 Number，不能转换 OpenID 或丢失精度。
+      if (e.isGroup && e.self_id && /^[1-9]\d*$/.test(e.user_id) && Number.isSafeInteger(Number(e.user_id))) {
+        if (await common.relpyPrivate(e.user_id, text, e.self_id)) return true
+      }
+    } catch {
+      // 不回显发送异常或账号信息。
+    }
+    await this.reply('私聊发送失败，请直接私聊机器人查看。')
+    return true
   }
 
   async markdown () {
     const match = this.e.msg.match(templateCommand)
     if (!match) return this.reply('格式错误，请使用 #QQBot设置MD [AppID:]模板ID（9位数字_10位数字）', true)
-    return this.updateMarkdown(match, true)
+    return this.updateAccount(match, 'template')
   }
 
   async type () {
     const match = this.e.msg.match(modeCommand)
     if (!match) return this.reply('请使用 #QQBotMD [AppID:]模式（auto、raw、template、legacy 或 0-4）', true)
-    return this.updateMarkdown(match, false)
+    return this.updateAccount(match, 'mode')
   }
 
-  async updateMarkdown ([, appid, value], setTemplate) {
+  async smallButton () {
+    const match = this.e.msg.match(smallCommand)
+    if (!match) return this.reply('请使用 #QQBot小按钮 [AppID:]开/关/默认', true)
+    return this.updateAccount(match, 'smallbtn')
+  }
+
+  async updateAccount ([, appid, value], setting) {
     if (!appid && this.e.adapter === 'QQBot') appid = this.e.self_id
     if (!/^\d+$/.test(appid)) return this.reply('请在参数前指定 AppID，例如 AppID:参数', true)
 
@@ -234,6 +230,17 @@ ${i.appid}:
       return this.reply(`不存在 AppID 为 ${appid} 的 Bot 配置!`, true)
     }
 
+    if (setting === 'smallbtn') {
+      const account = tokens[appid]
+      if (value === '默认') delete account.smallbtn
+      else account.smallbtn = value === '开'
+      cfg.set('token', tokens)
+      const enabled = account.smallbtn ?? (cfg.get('smallbtn') === true)
+      const mode = value === '默认' ? '已恢复默认（跟随全局）' : '已设置'
+      return this.reply(`AppID ${appid} 的小按钮${mode}，当前: ${enabled ? '开' : '关'}`, true, { at: true })
+    }
+
+    const setTemplate = setting === 'template'
     const markdown = { ...tokens[appid].markdown }
     if (setTemplate) {
       markdown.id = value

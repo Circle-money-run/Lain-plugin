@@ -1,7 +1,7 @@
 import _ from 'lodash'
 import Render from '../model/render.js'
 import Version from '../model/version.js'
-import { helpCfg, helpList, style } from '../model/help.js'
+import { helpCfg, helpList, style, pages, category, categoryRule } from '../model/help.js'
 
 export class help extends plugin {
   constructor() {
@@ -10,11 +10,16 @@ export class help extends plugin {
       priority: -50,
       rule: [
         {
-          reg: /^#(Lain|铃音)版本$/,
+          reg: /^#(Lain|铃音)版本$/i,
           fnc: 'version'
         },
         {
-          reg: /^#(Lain|铃音)(.*)帮助$/,
+          reg: categoryRule,
+          fnc: 'categoryHelp',
+          permission: 'master'
+        },
+        {
+          reg: /^#(Lain|铃音)帮助$/i,
           fnc: 'help'
         }
       ]
@@ -32,12 +37,16 @@ export class help extends plugin {
     )
   }
 
+  async categoryHelp(e) {
+    const key = category(e.msg)
+    if (!e.isMaster || !key) return false
+    return e.reply([`${key}菜单`, ...pages[key], '返回 #Lain帮助'].join('\n'))
+  }
+
   async help(e) {
-    if (!e.msg.match(/^#(Lain|铃音)帮助$/)) {
-      return await this.reply(e.msg.replace(/帮助/, '菜单'))
-    }
     let helpGroup = []
     _.forEach(helpList, (group) => {
+      if (group.auth === 'master' && !e.isMaster) return
       _.forEach(group.list, (help) => {
         let icon = help.icon * 1
         if (!icon) {
