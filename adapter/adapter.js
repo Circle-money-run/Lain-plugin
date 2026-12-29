@@ -8,6 +8,15 @@ import QQGuild from './QQBot/QQGuild.js'
 import { kook } from './Kook/index.js'
 import Discord from './Discord/index.js'
 import { telegram } from './Telegram/index.js'
+import { icqqManager } from './ICQQ/index.js'
+
+async function ICQQ_start () {
+  try {
+    void icqqManager.autoConnect()?.catch(() => common.error('Lain-plugin', 'ICQQ登录失败'))
+  } catch (err) {
+    common.error('Lain-plugin', 'ICQQ启动失败', err)
+  }
+}
 
 async function Telegram_start () {
   try {
@@ -82,6 +91,8 @@ await Discord_start()
 await Kook_start()
 /** 加载Telegram适配器 */
 await Telegram_start()
+/** 加载独立ICQQ适配器 */
+await ICQQ_start()
 /** QQBot适配器 */
 await QQBot_start(Object.values(Cfg.getToken()))
 

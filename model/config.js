@@ -110,6 +110,19 @@ Bot.lain = {
         display: 'Telegram Bot API',
         version: 'native'
       }
+    },
+    ICQQ: {
+      /** 插件 */
+      version: {
+        id: 'ICQQ',
+        name: 'ICQQ',
+        version: adapter.ICQQ || '1.0.0'
+      },
+      /** 依赖包 */
+      apk: {
+        display: '@icqqjs/icqq',
+        version: 'standalone'
+      }
     }
   }
 }
