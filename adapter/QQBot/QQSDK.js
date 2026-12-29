@@ -5,6 +5,7 @@ import { listenWebhook } from './webhook.js'
 
 class LainQQBot extends QQBot {
   seen = new Map()
+  inFlight = new Map()
 
   async sendPrivateStreamMessage (userId, text, source = {}, options = {}) {
     source = { ...(source || {}), ...(options || {}) }
@@ -33,19 +34,83 @@ class LainQQBot extends QQBot {
     return { ...result, content: text }
   }
 
-  async getGroupRequestList (groupId) {
-    const requests = []
+  async changeAutoApprove (strategyId, isEnable, expireAt, groupAction, remark) {
+    if (!strategyId) throw new Error('缺少自动审批策略 ID')
+    const body = {}
+    if (isEnable != null) {
+      if (!['on', 'off'].includes(isEnable)) throw new Error('is_enable 必须为 on 或 off')
+      body.is_enable = isEnable
+    }
+    if (expireAt != null) body.expire_at = expireAt
+    if (remark != null) body.remark = remark
+    if (groupAction != null) {
+      const { op, group_openids, group_ids } = groupAction
+      if (!['add', 'del'].includes(op)) throw new Error('group_action.op 必须为 add 或 del')
+      const openIds = Array.isArray(group_openids) && group_openids.length > 0
+      const groupIds = Array.isArray(group_ids) && group_ids.length > 0
+      if (openIds === groupIds) throw new Error('group_openids 与 group_ids 二选一必填')
+      body.group_action = openIds ? { op, group_openids } : { op, group_ids }
+    }
+    if (!Object.keys(body).length) throw new Error('未提供自动审批策略修改项')
+    const { data } = await this.request.patch(`/v2/groups/join_approval_strategy/${encodeURIComponent(strategyId)}`, body)
+    return data
+  }
+
+  async changeWhitelistOfAutoApprove (strategyId, op, users) {
+    if (!strategyId) throw new Error('缺少自动审批策略 ID')
+    if (!['add', 'del'].includes(op)) throw new Error('op 必须为 add 或 del')
+    if (!Array.isArray(users) || !users.length || users.length > 10000) throw new Error('白名单单次操作 1 至 10000 个号码')
+    const whitelist_users = users.map(user => {
+      if (!(typeof user === 'string' || Number.isSafeInteger(user)) || !/^\d+$/.test(user)) throw new Error('无效的白名单号码')
+      return String(user)
+    })
+    const { data } = await this.request.post(`/v2/groups/join_approval_strategy/${encodeURIComponent(strategyId)}/whitelist_users`, {
+      op, whitelist_users
+    })
+    return data
+  }
+
+  async setGroupMemberMute (groupId, users, seconds) {
+    if (users.length > 20) throw new Error('禁言接口最多一次可操作20个')
+    if (seconds > 30 * 86400) throw new Error('禁言时长不能超过30天')
+    const state = await this.getGroupmuteState(groupId)
+    const active = state?.members ?? []
+    if (!state || typeof state !== 'object' || (!('members' in state) && !state.global_rule) || !Array.isArray(active)) {
+      throw new Error('QQ群禁言状态响应无效')
+    }
+    const muted = new Set(active.map(member => member.member_openid))
+    const mute_expire_at = new Date(Date.now() + seconds * 1000).toISOString()
+    const members = users.map(member_openid => ({
+      member_openid, mute_expire_at, op: muted.has(member_openid) ? 'update' : 'add'
+    }))
+    const result = await this.request.post(`/v2/groups/${groupId}/restrict_chat_setting`, { members })
+    return result.status === 200
+  }
+
+  getGroupRequestList (groupId) {
+    return this.groupPages(`/v2/groups/${groupId}/join_request_list`, 'list')
+  }
+
+  getGroupAnnounces (groupId) {
+    return this.groupPages(`/v2/groups/${groupId}/announces`, 'announces')
+  }
+
+  async groupPages (url, field) {
+    const items = []
     const seen = new Set()
     let cursor
     do {
+      if (seen.has(cursor)) throw new Error('QQ群列表分页游标重复')
       seen.add(cursor)
-      const { data } = await this.request.get(`/v2/groups/${groupId}/join_request_list`, {
-        params: { cursor, limit: 50 }
-      }).catch(() => ({ data: { list: [], next_cursor: undefined } }))
-      requests.push(...(data.list || []))
+      const { data } = await this.request.get(url, { params: { cursor, limit: 50 } })
+      const page = data?.[field] ?? []
+      if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(page)) {
+        throw new Error(`QQ群列表响应无效：${field}`)
+      }
+      items.push(...page)
       cursor = data.next_cursor
-    } while (cursor && !seen.has(cursor))
-    return requests
+    } while (cursor)
+    return items
   }
 
   dispatchEvent (type, packet) {
@@ -54,14 +119,45 @@ class LainQQBot extends QQBot {
     if (!data || typeof data !== 'object') return
     const eventId = (type === 'INTERACTION_CREATE' && data.id) || packet.id || data.join_request_id
     const now = Date.now()
-    if (eventId) {
-      for (const [key, expiry] of this.seen) {
-        if (expiry <= now) this.seen.delete(key)
-      }
-      if (this.seen.has(eventId)) return
-      if (this.seen.size >= 4096) this.seen.delete(this.seen.keys().next().value)
-    }
+    if (this.seen.get(eventId) > now) return true
+    if (this.inFlight.has(eventId)) return this.inFlight.get(eventId)
 
+    const task = Promise.resolve().then(async () => {
+      // SDK 同步 emit，不等待监听器返回的 Promise。只收集本次分发注册的适配器任务。
+      const tasks = []
+      let parsed = true
+      this.dispatchTasks = tasks
+      try {
+        this.dispatchPacket(type, packet)
+      } catch (error) {
+        parsed = false
+        this.logger.error('事件解析失败', error?.message || '未知错误')
+      } finally {
+        delete this.dispatchTasks
+      }
+      const results = await Promise.allSettled(tasks)
+      if (!parsed || results.some(result => result.status !== 'fulfilled' || !result.value)) return false
+      if (eventId && tasks.length) {
+        const done = Date.now()
+        for (const [key, expiry] of this.seen) {
+          if (expiry > done && this.seen.size < 4096) break
+          this.seen.delete(key)
+        }
+        this.seen.set(eventId, done + 300000)
+      }
+      return true
+    }).catch(error => {
+      this.logger.error('事件分发失败', error?.message || '未知错误')
+      return false
+    }).finally(() => {
+      if (eventId) this.inFlight.delete(eventId)
+    })
+    if (eventId) this.inFlight.set(eventId, task)
+    return task
+  }
+
+  dispatchPacket (type, packet) {
+    const data = packet.d
     if (type === 'MESSAGE_REACTION_ADD' || type === 'MESSAGE_REACTION_REMOVE') {
       this.em('notice.guild.reaction', {
         ...data, raw: packet, event_id: packet.id,
@@ -74,7 +170,6 @@ class LainQQBot extends QQBot {
     } else {
       super.dispatchEvent(type, packet)
     }
-    if (eventId) this.seen.set(eventId, now + 300000)
   }
 
   processPayload (eventId, event, payload) {

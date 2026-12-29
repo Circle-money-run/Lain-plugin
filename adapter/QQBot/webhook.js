@@ -12,7 +12,7 @@ function callbackFor (sdk) {
   })
   const publicKey = createPublicKey(privateKey)
 
-  return (req, res) => {
+  return async (req, res) => {
     let packet
     try {
       packet = JSON.parse(req.body.toString('utf8'))
@@ -37,10 +37,10 @@ function callbackFor (sdk) {
     if (!verify(null, message, publicKey, Buffer.from(signature, 'hex'))) return res.sendStatus(401)
     if (packet.op !== 0 || typeof packet.t !== 'string' || !packet.t) return res.sendStatus(400)
     try {
-      sdk.dispatchEvent(packet.t, packet)
-      res.sendStatus(200)
+      const handled = await sdk.dispatchEvent(packet.t, packet)
+      res.sendStatus(handled === false ? 500 : 200)
     } catch {
-      sdk.logger.error('Webhook 事件解析失败')
+      sdk.logger.error('Webhook 事件处理失败')
       res.sendStatus(500)
     }
   }
