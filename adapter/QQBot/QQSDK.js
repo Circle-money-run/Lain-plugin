@@ -1,12 +1,87 @@
 import { Bot as QQBot } from '@windtrace/qq-group-bot'
-import { randomInt } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import Cfg from '../../../../lib/config/config.js'
 import { listenWebhook } from './webhook.js'
 
+function detectImageMeta (buf) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { ext: 'png', mime: 'image/png' }
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { ext: 'jpg', mime: 'image/jpeg' }
+  }
+  if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+    return { ext: 'gif', mime: 'image/gif' }
+  }
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+    return { ext: 'webp', mime: 'image/webp' }
+  }
+  return { ext: 'png', mime: 'image/png' }
+}
+
+async function buildMultipartForm (data, url = '') {
+  const boundary = `----LainFormBoundary${randomBytes(12).toString('hex')}`
+  const isGuildV1 = /^\/(?:dms|channels)\//.test(String(url))
+  const chunks = []
+
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) continue
+    if (key === 'message_reference') continue
+    if (isGuildV1 && (key === 'msg_seq' || key === 'msg_type')) continue
+    if (isGuildV1 && key === 'content' && value === '' && data.file_image !== undefined) continue
+
+    const isBinary = Buffer.isBuffer(value) || value instanceof Uint8Array || typeof value?.arrayBuffer === 'function'
+    if (isBinary) {
+      const buf = Buffer.isBuffer(value)
+        ? value
+        : value instanceof Uint8Array
+          ? Buffer.from(value)
+          : Buffer.from(await value.arrayBuffer())
+      const { ext, mime } = detectImageMeta(buf)
+      chunks.push(
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"; filename="image.${ext}"\r\nContent-Type: ${mime}\r\n\r\n`, 'utf8'),
+        buf,
+        Buffer.from('\r\n', 'utf8')
+      )
+    } else {
+      const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
+      chunks.push(
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${text}\r\n`, 'utf8')
+      )
+    }
+  }
+
+  chunks.push(Buffer.from(`--${boundary}--\r\n`, 'utf8'))
+  return { body: Buffer.concat(chunks), boundary }
+}
+
 class LainQQBot extends QQBot {
   seen = new Map()
   inFlight = new Map()
+
+  constructor (config) {
+    super(config)
+    // 频道/私信 multipart/form-data 请求先于 SDK 拦截器序列化为带 boundary 与正确图片元数据的原始 Buffer，
+    // 规避新版 axios 与 formdata-node 兼容差异及 v1 表单不接受 msg_type/msg_seq 的 40034045 错误。
+    this.request.interceptors.request.use(async reqConfig => {
+      const headers = reqConfig.headers || {}
+      const ct = String(headers.get?.('Content-Type') ?? headers['Content-Type'] ?? headers['content-type'] ?? '').trim().toLowerCase()
+      if (ct === 'multipart/form-data' && reqConfig.data && typeof reqConfig.data === 'object' && !Buffer.isBuffer(reqConfig.data) && !(reqConfig.data instanceof Uint8Array)) {
+        const { body, boundary } = await buildMultipartForm(reqConfig.data, reqConfig.url)
+        reqConfig.data = body
+        const fullType = `multipart/form-data; boundary=${boundary}`
+        if (typeof headers.set === 'function') {
+          headers.set('Content-Type', fullType)
+          headers.set('Content-Length', String(body.length))
+        } else {
+          headers['Content-Type'] = fullType
+          headers['Content-Length'] = body.length
+        }
+      }
+      return reqConfig
+    })
+  }
 
   async sendFriendInputNotify (userId, inputType = 1, inputSecond = 30, msgId) {
     const type = Number.isInteger(Number(inputType)) ? Number(inputType) : 1
