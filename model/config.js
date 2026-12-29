@@ -121,8 +121,8 @@ Bot.lain = {
       },
       /** 依赖包 */
       apk: {
-        display: 'kasumi.js',
-        version: dependencies['kasumi.js'].replace('^', '')
+        display: 'KOOK API',
+        version: 'v3'
       }
     },
     Discord: {
