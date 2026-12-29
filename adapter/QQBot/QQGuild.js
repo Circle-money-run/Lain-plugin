@@ -1,3 +1,6 @@
+import { invalidate, isMedia, markdownImage } from './media.js'
+import { sceneButtons } from './buttons.js'
+import { buildMarkdown, deliver, explicitMarkdown, modeFor } from './markdown.js'
 import lodash from 'lodash'
 import MiaoCfg from '../../../../lib/config/config.js'
 import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
@@ -31,6 +34,8 @@ export default class adapterQQGuild {
       bkn: 0,
       avatar,
       adapter: 'QQGuild',
+      uploadMediaImage: (file, name) => this.sdk.uploadMediaImage(file, name),
+      getMediaImages: cursor => this.sdk.getMediaImages(cursor),
       uin: this.id,
       api: sdkApi(this.sdk),
       tiny_id: id,
@@ -376,7 +381,26 @@ export default class adapterQQGuild {
 
   /** 转换message为sdk可接收的格式 */
   async getQQGuild(data) {
+    const config = this.config.markdown || {}
+    let mode = modeFor(config, data, {})
     data = common.array(data)
+    if (data.some(i => i.type === 'image' && isMedia(i.url || i.file))) {
+      if (config.guild !== true || mode === 'legacy') throw new Error('频道素材需要启用 Markdown 权限')
+      mode ??= 'raw'
+    }
+    if (config.guild === true && !mode && data.some(i => i.type === 'qqbot-cmd')) mode = 'raw'
+    if (config.guild === true && mode && mode !== 'legacy') {
+      return buildMarkdown(data, {
+        config, mode, scene: 'guild', resolve: id => this.openId(id), format: Bot.FormatFile,
+        invalidate: url => invalidate(this.sdk, url),
+        image: (file, item) => markdownImage(Bot[this.id], file, item, async file => {
+          const pic = await (Bot.imageToUrl || Bot.FileToUrl)(file)
+          return { ...pic, file: pic.url }
+        }),
+        other: async i => ['record', 'audio', 'video', 'file'].includes(i.type)
+          ? { ...i, type: i.type === 'record' ? 'audio' : i.type, file: await Bot.FormatFile(i.url || i.file) } : i
+      })
+    }
     let reply
     const text = []
     const image = []
@@ -387,6 +411,9 @@ export default class adapterQQGuild {
     for (const item of data) {
       const i = { ...item }
       switch (i.type) {
+        case 'qqbot-cmd':
+          text.push(String(i.label))
+          break
         case 'text':
         case 'forward':
           if (String(i.text).trim()) {
@@ -422,8 +449,9 @@ export default class adapterQQGuild {
           break
         case 'ark':
         case 'button':
+        case 'keyboard':
         case 'markdown':
-          message.push(i)
+          message.push(i.type === 'markdown' ? explicitMarkdown(i) : sceneButtons(i, 'guild'))
           break
         default:
           message.push(i)
@@ -487,14 +515,14 @@ export default class adapterQQGuild {
   }
 
   async sendPieces(method, target, data, source, quote) {
-    const { Pieces, reply } = await this.getQQGuild(data)
+    const plan = await this.getQQGuild(data)
+    const { reply } = plan
     const context = source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id })
     const reference = reply || (quote && { type: 'reply', id: context.id })
-    let result
-    for (const piece of Pieces) {
+    const result = await deliver(plan, piece => {
       const payload = reference ? [reference, ...[piece].flat()] : piece
-      result = await this.sdk[method](target, payload, context)
-    }
+      return this.sdk[method](target, payload, context)
+    })
     if (result) return { ...result, message_id: result.id || result.message_id }
   }
 }

@@ -14,6 +14,13 @@ default:
     intents: []                           # WebSocket 额外订阅，Webhook 事件在平台勾选
     maxRetry: 10                          # 重连次数
     markdown:                             # QQBot高阶能力
+      # mode: auto                        # auto/raw/template/legacy；未设置沿用数字 type
+      # guild: false                      # 有频道原生权限才开启
+      # inlineButtons: false              # 仅公开指令按钮转行内蓝字
+      # ackTimeout: 2000                  # 可选：互动未回执时自动确认，单位毫秒
+      # media: false                      # 优先官方图片素材，失败回图床
+      # mediaLimit: 90                    # 有效素材总量阈值，最多 100，不自动删除
+      # force_verify_image_resource: true # 写入 markdown 对象
       id:                                 # 模板ID
       type: 0                             # 0 关闭，1 全局，2 按规则，3 追加按钮，4 自定义转换
       text: text_start                    # markdown模板文字键
