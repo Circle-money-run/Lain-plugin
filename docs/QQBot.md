@@ -34,7 +34,7 @@ token:
     mode: websocket
     sandbox: false
     allMsg: false
-    newapi: false
+    newapi: true
     intents: []
     # smallbtn: true  # 此账号覆盖全局
     button:
@@ -88,7 +88,7 @@ token:
 | `sandbox` | 正式环境用 `false`，使用沙箱环境时改为 `true` |
 | `allMsg` | 频道 WebSocket 订阅选择。公域用 `false`，已获私域权限时才用 `true`。该项不能开启普通 QQ 群的全量消息 |
 | `intents` | WebSocket 的额外事件列表。空数组保留按 `model` 自动选择的事件。按权限追加 `INTERACTION`、`MESSAGE_AUDIT`、`OPEN_FORUMS_EVENTS` 或 `FORUMS_EVENTS` 等。Webhook 事件在平台勾选 |
-| `newapi` | 正式环境下设为 `true` 时使用 `api.bot.qq.com`，设为 `false` 时使用 SDK 的原域名 |
+| `newapi` | 默认 `true`，正式环境下使用 `api.bot.qq.com`。显式设为 `false` 可沿用 SDK 原域名。修改后需重新连接账号 |
 | `maxRetry` | SDK 的重连次数，默认 `10` |
 | `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
 | `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
