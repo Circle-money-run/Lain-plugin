@@ -71,7 +71,7 @@ token:
     sandbox: false
 ```
 
-1. 先启动或重连插件，使回调路由生效。默认监听地址为 `127.0.0.1`，由 `plugins/Lain-plugin/config/config/Config-Server.yaml` 的 `host` 决定。账号端口与插件 HTTP 服务端口相同时复用服务，否则单独监听。多个账号可以共享端口和路径，插件用 `X-Bot-Appid` 分流。
+1. 先启动或重连插件，使回调路由生效。默认监听地址为 `127.0.0.1`，由 `plugins/Lain-plugin/config/config/Config-Server.yaml` 的 `host` 决定。账号端口与插件 HTTP（或已启用的内置 HTTPS）端口相同时复用主服务并自动跳过全局 `auth` 鉴权（继续由自身 Ed25519 验签保护，且 `X-Signature-*` 请求头在访问日志中自动脱敏），否则单独监听。多个账号可以共享端口和路径，插件用 `X-Bot-Appid` 分流。
 2. 以同机反向代理为例，把公网 `https://bot.example.com/qqbot/webhook` 转发到 `http://127.0.0.1:8080/qqbot/webhook`。把示例域名换成自己的域名。保留 POST 方法、原始请求体、路径和 `X-Bot-Appid`、`X-Signature-Ed25519`、`X-Signature-Timestamp` 三个请求头。只需对外转发必要的路径。
 3. 在开放平台为该机器人填入公网 HTTPS 地址，完成地址验证并选择要接收的事件，例如群聊 @ 消息和单聊消息。平台允许的公网端口为 80、443、8080、8443，示例使用 443。内网监听端口可以不同。详见[事件订阅与通知](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
 4. 实际发送一条测试消息。插件对事件进行 Ed25519 验签并检查时间戳，允许时差为五分钟。Webhook 模式不会再为这个账号建立 WebSocket 连接。
@@ -148,7 +148,7 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 
 群聊和单聊未设置 `markdown.mode` 且使用 `markdown.type: 0` 时，普通图片由 `Bot.FormatFile` 处理后交给 SDK，无需先搭图床。开启自动 Markdown 转换后，可选官方素材或 QQ 能读取的 URL。默认依次尝试自定义图床、可选的 QQ 图床和临时文件服务。
 
-- **临时文件服务**。编辑 `plugins/Lain-plugin/config/config/Config-Server.yaml`。将 `baseUrl` 设为 QQ 能访问的公网根地址，例如 `https://bot.example.com`，把该域名的 `/api/File/` 路径转发到插件 HTTP 服务，默认是 `http://127.0.0.1:2955/api/File/`。插件自动拼接路径和文件名。未设置 `baseUrl` 时使用 `baseIP` 和 `port` 生成 URL。`0.0.0.0` 不能充当公网取图地址。临时文件默认保留 30 秒，由 `InvalidTime` 控制。服务设置变更后重启。
+- **临时文件服务**。编辑 `plugins/Lain-plugin/config/config/Config-Server.yaml`。将 `baseUrl` 设为 QQ 能访问的公网根地址，例如 `https://bot.example.com`，把该域名的 `/api/File/` 路径转发到插件 HTTP 服务，默认是 `http://127.0.0.1:2955/api/File/`。插件会自动生成 16 字节随机 hex 文件名防猜测，并自动拼接路径。未设置 `baseUrl` 时使用 `baseIP` 和 `port` 生成 URL。`0.0.0.0` 不能充当公网取图地址。临时文件默认保留 30 秒（由 `InvalidTime` 控制，到期同步清理内存与磁盘文件），并支持通过 `FileMaxTimes` 限制最大下载次数。监听地址/端口或 HTTPS 变更后需重启。
 - **自定义图床**。实现异步函数 `Bot.imageToUrl(file)`，返回 `{ width, height, url }`。宽高用像素，`url` 必须可供 QQ 获取。旧接口 `Bot.uploadFile` 仅作兼容。
 - **QQ 图床**。字段为账号下的 `other.QQ`，需要另一个已登录且能发群消息的 QQ 账号。现有实现会尝试向随机群号发送图片，可能产生实际发送行为。建议保持留空，尤其不要用它处理私密图片。
 

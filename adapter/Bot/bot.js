@@ -3,6 +3,7 @@ import sizeOf from 'image-size'
 import QrCode from 'qrcode'
 import get_urls from 'get-urls'
 import fs from 'fs'
+import nodePath from 'node:path'
 import fetch from 'node-fetch'
 import crypto from 'crypto'
 import common from '../../lib/common/common.js'
@@ -168,14 +169,14 @@ Bot.FileToUrl = async function (file, type = 'image') {
     File.mime = 'audio/silk'
     File.type = 'silk'
   } else if (type === 'json') {
-    File.mime = 'application/json';
-    File.type = 'json';
+    File.mime = 'application/json'
+    File.type = 'json'
   } else {
     /** 其他类型 */
     try {
-      const { mime, ext } = await fileTypeFromBuffer(buffer)
-      File.mime = mime
-      File.type = ext
+      const detected = await fileTypeFromBuffer(buffer)
+      File.mime = detected?.mime || 'application/octet-stream'
+      File.type = detected?.ext || 'txt'
     } catch (error) {
       logger.error('未知类型：', error)
       File.mime = 'application/octet-stream'
@@ -183,26 +184,52 @@ Bot.FileToUrl = async function (file, type = 'image') {
     }
   }
 
-  /** 文件名称 */
-  const filename = md5 + `.${File.type}`
+  const ext = /^[a-z0-9]{1,16}$/i.test(String(File.type || '')) ? String(File.type).toLowerCase() : 'bin'
+  /** 16 字节随机文件名防猜测 */
+  const filename = `${crypto.randomBytes(16).toString('hex')}.${ext}`
   /** 路径 */
-  const path = `./temp/FileToUrl/${filename}`
+  const fileDir = nodePath.resolve(process.cwd(), 'temp', 'FileToUrl')
+  fs.mkdirSync(fileDir, { recursive: true })
+  const filePath = nodePath.join(fileDir, filename)
 
-  fs.writeFileSync(path, buffer)
-  File.path = path
+  fs.writeFileSync(filePath, buffer)
+  const serverCfg = Cfg.Server
+  const ttlSec = Number(serverCfg.InvalidTime) > 0 ? Number(serverCfg.InvalidTime) : 30
+  const maxTimes = Number.isInteger(Number(serverCfg.FileMaxTimes)) && Number(serverCfg.FileMaxTimes) > 0
+    ? Number(serverCfg.FileMaxTimes)
+    : 0
+
+  File.type = ext
+  File.path = filePath
   File.filename = filename
+  File.createdAt = Date.now()
+  File.expireAt = File.createdAt + ttlSec * 1000
+  File.maxTimes = maxTimes
+  File.times = maxTimes > 0 ? maxTimes : Infinity
 
+  if (!lain.Files) lain.Files = new Map()
   /** 保存 */
   lain.Files.set(filename, File)
-  /** 定时删除 */
-  setTimeout(() => {
-    lain.Files.delete(filename)
+  /** 定时删除内存记录与磁盘文件 */
+  File.timer = setTimeout(() => {
+    if (lain.Files.get(filename) === File) {
+      lain.Files.delete(filename)
+    }
+    fs.promises.unlink(filePath).catch(() => {})
     logger.debug(`[缓存清理] => [filename：${filename}]`)
-  }, (Cfg.Server.InvalidTime || 30) * 1000)
+  }, ttlSec * 1000)
+  File.timer.unref?.()
+
   /** 获取基本配置 */
-  const { port, baseIP, baseUrl } = Cfg.Server
-  let url = `http://${baseIP}:${port}/api/File/${filename}`
-  if (baseUrl) url = baseUrl.replace(/\/$/, '') + `/api/File/${filename}`
+  const { port, baseIP, baseUrl, https: httpsCfg } = serverCfg
+  let url
+  if (baseUrl) {
+    url = baseUrl.replace(/\/$/, '') + `/api/File/${filename}`
+  } else if (httpsCfg?.enable && Number(httpsCfg.port) === Number(port)) {
+    url = `https://${baseIP}:${port}/api/File/${filename}`
+  } else {
+    url = `http://${baseIP}:${port}/api/File/${filename}`
+  }
   return { width: File.width, height: File.height, url, md5 }
 }
 

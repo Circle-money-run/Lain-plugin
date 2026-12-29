@@ -1,10 +1,32 @@
 host: 127.0.0.1      # HTTP 和 WebSocket 监听地址，默认仅限本机
-port: 2955          # HTTP和WebSocket共用端口，OneBotv11、QQBot临时文件使用
-baseIP: 0.0.0.0 # 临时文件服务器IP，与下方 baseUrl 二选一，推荐公网使用上方2955端口的配置，可填域名：127.0.0.1 或 www.lain.com
-baseUrl:            # 临时文件服务器访问url,QQBot使用。端口转发、域名等使用：http://www.lain.com 或 http://192.168.0.1:2956
-InvalidTime: 30     # 临时文件服务器失效时间,QQBot使用
+port: 2955           # HTTP 与 WebSocket 共用端口，OneBotv11、QQBot 临时文件使用
+baseIP: 0.0.0.0      # 临时文件服务主机 IP 或域名（与 baseUrl 二选一）
+baseUrl:             # 临时文件公网访问根地址（优先于 baseIP），例如 https://bot.example.com
+InvalidTime: 30      # 临时文件有效期（秒），到期同步清理内存索引与磁盘文件
+FileMaxTimes: 0      # 临时文件最大下载次数，0 表示不限制（仅按有效期自动过期）
+
+# 鉴权配置（敏感令牌仅限本机填写，勿提交 Git）
+auth:
+  token: ""                      # 全局鉴权令牌：兼容 Authorization: Bearer <token> 与 ?access_token=<token>
+  headers: {}                    # 可选自定义鉴权请求头（键值对，如 { X-Api-Key: "secret" }）
+  allowLoopbackWithoutAuth: true # 未配置鉴权时，受保护接口仅允许本机回环（127.0.0.1 / ::1）直连
+
+# 可选内置 HTTPS / WSS 服务（与 HTTP 共用路由与 WebSocket 升级）
+https:
+  enable: false      # 是否启用内置 HTTPS 服务
+  port: 2956         # HTTPS 监听端口；与 port 相同时仅启动 HTTPS
+  key: ""            # TLS 私钥文件路径（PEM）
+  cert: ""           # TLS 证书文件路径（PEM）
+
+# 结构化脱敏访问与连接日志
+log:
+  enable: true       # 是否输出 HTTP 与 WebSocket 访问及生命周期日志
+  level: info        # 访问日志级别：debug | info | mark | warn | error
+  pretty: true       # 是否多行缩进格式化 JSON 日志（false 输出紧凑单行）
+  quietPaths:        # 静默路径前缀（常规 2xx/3xx 降级为 debug，避免探针刷屏）
+    - /health
 
 Client:
-  qq:       # 填写连接的qq
-  ws:       # 填写ws地址
-  token:    # token鉴权
+  qq:                # 正向 OneBot v11 连接 QQ 号
+  ws:                # 正向 OneBot v11 WebSocket 地址
+  token:             # 正向连接鉴权令牌
