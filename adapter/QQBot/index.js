@@ -155,7 +155,7 @@ export default class adapterQQBot {
       sendPrivateMsg: (user_id, msg) => this.sendFriendMsg(user_id, msg),
       sendGroupMsg: (group_id, msg) => this.sendGroupMsg(group_id, msg),
       getGenerateUrl: (callbackData) => this.sdk.getGenerateUrl(callbackData),
-      sendInputNotify: (userId, seconds, msgId) => this.sdk.sendFriendInputNotify(this.openId(userId), 1, seconds, msgId),
+      sendInputNotify: (userId, seconds = 30, msgId) => this.sdk.sendFriendInputNotify(this.openId(userId), 1, seconds, msgId),
       uploadMediaImage: (file, name) => this.sdk.uploadMediaImage(file, name),
       getMediaImages: (cursor) => this.sdk.getMediaImages(cursor),
       deleteMediaImage: async imageId => {
@@ -250,7 +250,7 @@ export default class adapterQQBot {
       getInfo: () => this.sdk.getFriendInfo(openId),
       sendMsg: (msg) => this.sendFriendMsg(userId, msg),
       recallMsg: (messageId) => this.recallPrivateMsg(userId, messageId),
-      sendInputNotify: (seconds, msgId) => this.sdk.sendFriendInputNotify(openId, 1, seconds, msgId),
+      sendInputNotify: (seconds = 30, msgId) => this.sdk.sendFriendInputNotify(openId, 1, seconds, msgId),
       makeForwardMsg: (data) => common.makeForwardMsg(data),
       getChatHistory: async () => [],
       getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userId)
@@ -421,8 +421,17 @@ export default class adapterQQBot {
     } else {
       e.friend = this.pickFriend(e.user_id)
       e.recall = () => e.friend.recallMsg(e.message_id)
-      e.sendInputNotify = seconds => e.friend.sendInputNotify(seconds, e.message_id)
+      e.sendInputNotify = (seconds = 30) => e.friend.sendInputNotify(seconds, e.message_id)
       e.replyStream = (text, options) => this.replyStream(e, text, options)
+      const notifySetting = e.bot.config.other?.inputNotify
+      if (notifySetting !== false && notifySetting !== 0 && e.message_id) {
+        const seconds = typeof notifySetting === 'number' && Number.isFinite(notifySetting) && notifySetting > 0
+          ? notifySetting
+          : 30
+        e.sendInputNotify(seconds).catch(err => {
+          lain.debug(this.id, `单聊输入状态发送失败：${err?.message || err}`)
+        })
+      }
     }
     await this.cacheContact('fl', e.user_id)
     common.recvMsg(e.self_id, e.adapter).catch(() => lain.warn(this.id, '消息统计写入失败'))

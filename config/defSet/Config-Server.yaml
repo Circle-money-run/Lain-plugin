@@ -23,7 +23,7 @@ log:
   enable: true       # 是否输出 HTTP 与 WebSocket 访问及生命周期日志
   level: info        # 访问日志级别：debug | info | mark | warn | error
   pretty: true       # 是否多行缩进格式化 JSON 日志（false 输出紧凑单行）
-  quietPaths:        # 静默路径前缀（常规 2xx/3xx 降级为 debug，避免探针刷屏）
+  quietPaths:        # 静默路径（常规 2xx/3xx 访问不输出日志，避免探针刷屏）
     - /health
 
 Client:
