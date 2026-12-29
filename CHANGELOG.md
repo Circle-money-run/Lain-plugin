@@ -32,6 +32,15 @@
 - 补齐 `config/config/*.yaml`、`Account.yaml`、`ICQQ.yaml` 文件热监听与脱敏变更日志；修复标准输入（`stdin`）在指令分发前记录每行输入日志。
 - 重写 [README.md](./README.md)、[配置总览](./docs/Configuration.md) 及各适配器文档；升级 `release-please` 至 v4 并新增 `v*` 标签自动生成 GitHub Release 工作流。
 
+## [1.8.4](https://github.com/Circle-money-run/Lain-plugin/compare/v1.8.3...v1.8.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **bot:** 直接代理原 Bot 实例以兼容提前缓存 global.Bot 的插件 ([818b52e](https://github.com/Circle-money-run/Lain-plugin/commit/818b52e054b059b39fc4934c7e1430fbdd8dc191))
+* **dau:** 修复 0 天平均 DAU 显示 NaN、跨零点归档与 DAUpro 无响应问题 ([906af75](https://github.com/Circle-money-run/Lain-plugin/commit/906af755f25f7818488f17eadf3a8e7262fdd870))
+* **qqguild:** 修复频道与私信发图 multipart/form-data 报 40034045 的问题 ([fea258a](https://github.com/Circle-money-run/Lain-plugin/commit/fea258a5e7f70cc5de170b32058344d3363898af))
+
 ## [1.8.0](https://github.com/Circle-money-run/Lain-plugin/releases/tag/v1.8.0) (2026-12-29)
 
 ### 新功能与升级提示
