@@ -2,7 +2,15 @@ import common from '../../lib/common/common.js'
 import fetch, { fileFromSync, FormData } from 'node-fetch'
 import Cfg from '../../lib/config/config.js'
 
-let api = {
+const resolveAccount = Symbol('resolveAccount')
+
+export function bindApi (lookup) {
+  return { ...api, [resolveAccount]: lookup }
+}
+
+const api = {
+  [resolveAccount]: id => Bot[id],
+
   /**
    * 获取消息
    * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
@@ -654,7 +662,7 @@ let api = {
     if (token) {
       headers.Authorization = `Bearer ${token}`
     }
-    const bot = Bot[id]
+    const bot = this[resolveAccount](id)
     if (!bot) return common.error(id, '不存在此Bot')
     let res = await fetch(baseUrl + '/' + action + query, {
       headers,
@@ -782,7 +790,7 @@ let api = {
   async send_private_msg (uin, user_id, message, raw_message, node) {
     let user_name
     try {
-      user_name = Bot[uin].fl.get(user_id)?.user_name
+      user_name = this[resolveAccount](uin).fl.get(user_id)?.user_name
       user_name = user_name ? `${user_name}(${user_id})` : user_id
     } catch {
       user_name = user_id
@@ -815,7 +823,7 @@ let api = {
   async send_group_msg (uin, group_id, message, raw_message, node) {
     let group_name
     try {
-      group_name = Bot[uin].gl.get(group_id)?.group_name
+      group_name = this[resolveAccount](uin).gl.get(group_id)?.group_name
       group_name = group_name ? `${group_name}(${group_id})` : group_id
     } catch {
       group_name = group_id
@@ -846,7 +854,7 @@ let api = {
   * @param {string} params - 请求参数
   */
   async SendApi (id, action, params) {
-    const account = Bot[id]
+    const account = this[resolveAccount](id)
     if (!account?.sendApi) throw new Error('OneBot 账号未连接')
     const result = await account.sendApi(action, params)
     if (result.status === 'async' || Number(result.retcode) === 1) return result

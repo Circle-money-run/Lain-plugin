@@ -324,3 +324,110 @@ test('主框架已登录的账号和全局方法保留', async t => {
   assert.equal(Bot.uin, 55)
   assert.equal(Bot.sendApi, noop)
 })
+
+test('临时私聊不回群', async t => {
+  const { send, calls, disconnect } = await connect(t, 11)
+  const incoming = waitEvent(Bot, 'message')
+  send({ ...groupMessage, self_id: 11, message_type: 'private', sub_type: 'group', message: 'temp' })
+  const e = await incoming
+  await e.reply('reply', true)
+  const { action, params } = calls.at(-1)
+  assert.equal(action, 'send_private_msg')
+  assert.equal(params.user_id, 31)
+  assert.equal(params.group_id, undefined)
+  assert.equal(params.message[0].data.id, '73')
+  await disconnect()
+})
+
+test('群成员角色判断', async t => {
+  const { send, bot, disconnect } = await connect(t, 11)
+  assert.equal(bot.pickMember('41', '11')._info?.role, 'owner')
+  assert.equal(bot.pickGroup(41).pickMember('31')._info?.role, 'member')
+  assert.equal(bot.pickMember(41, 999)._info, undefined)
+  for (const role of ['owner', 'admin', 'member']) {
+    const incoming = waitEvent(Bot, 'message')
+    send({ ...groupMessage, self_id: 11, sender: { role }, message: '#role' })
+    const e = await incoming
+    loader.dealMsg(e)
+    e.reply = noop
+    assert.equal(e.member._info?.role, role)
+    assert.equal(loader.filtPermission(e, { permission: 'admin' }), role !== 'member')
+    assert.equal(loader.filtPermission(e, { permission: 'owner' }), role === 'owner')
+  }
+  assert.equal(bot.gml.get(41).get(31).role, 'member')
+  await disconnect()
+})
+
+test('重连隔离旧请求', async t => {
+  const old = await connect(t, 11)
+  const group = old.bot.pickGroup(41)
+  const started = Promise.withResolvers()
+  const ready = Promise.withResolvers()
+  t.mock.method(Bot, 'FormatFile', async file => {
+    started.resolve()
+    await ready.promise
+    return file
+  })
+  const upload = group.sendMsg([{ type: 'file', file: Buffer.from('x') }, 'text'])
+  await started.promise
+  const next = await connect(t, 11)
+  ready.resolve()
+  await assert.rejects(upload)
+  await assert.rejects(group.recallMsg(73))
+  await assert.rejects(group.setCard(31, 'old'))
+  await assert.rejects(old.bot.api.get_group_info(41))
+  await assert.rejects(old.bot.setGroupAddRequest('old', false))
+  const actions = ['upload_group_file', 'send_group_msg', 'delete_msg', 'set_group_card', 'get_group_info', 'set_group_add_request']
+  assert.deepEqual(next.calls.filter(c => actions.includes(c.action)), [])
+  await next.bot.pickGroup(41).sendMsg('ok')
+  assert.equal(next.calls.at(-1).action, 'send_group_msg')
+  await next.disconnect()
+})
+
+test('保留主账号缓存', async t => {
+  const previous = { uin: Bot.uin, adapter: Bot.adapter, gl: Bot.gl, fl: Bot.fl, gml: Bot.gml }
+  const main = {
+    uin: 55,
+    gl: new Map([[41, { group_id: 41 }]]),
+    fl: new Map([[31, { user_id: 31 }]]),
+    gml: new Map([[41, new Map([[55, { role: 'owner' }]])]])
+  }
+  const records = [main.gl.get(41), main.fl.get(31), main.gml.get(41)]
+  Object.assign(Bot, main, { 55: main, adapter: [55] })
+  t.after(() => {
+    delete Bot[55]
+    Object.assign(Bot, previous)
+  })
+  const { bot, disconnect } = await connect(t, 11)
+  const verify = () => {
+    assert.equal(main.gl.get(41), records[0])
+    assert.equal(main.fl.get(31), records[1])
+    assert.equal(main.gml.get(41), records[2])
+  }
+  verify()
+  assert.equal(bot.gl.get(41).uin, 11)
+  assert.equal(bot.gml.get(41).get(11).role, 'owner')
+  await disconnect()
+  verify()
+})
+
+test('共群索引接替', async t => {
+  const first = await connect(t, 11)
+  const second = await connect(t, 22)
+  const verify = bot => {
+    assert.equal(Bot.gl.get(41), bot.gl.get(41))
+    assert.equal(Bot.fl.get(31), bot.fl.get(31))
+    assert.equal(Bot.gml.get(41), bot.gml.get(41))
+  }
+  const updated = waitEvent(Bot, 'notice.group.admin')
+  second.send({ self_id: 22, post_type: 'notice', notice_type: 'group_admin', sub_type: 'set', group_id: 41, user_id: 31 })
+  await updated
+  verify(first.bot)
+  assert.equal(first.bot.pickMember(41, 31).role, 'member')
+  assert.equal(second.bot.pickMember(41, 31).role, 'admin')
+  first.bot.gml.clear()
+  await first.disconnect()
+  verify(second.bot)
+  await second.disconnect()
+  assert.equal(Bot.gl.size + Bot.fl.size + Bot.gml.size, 0)
+})

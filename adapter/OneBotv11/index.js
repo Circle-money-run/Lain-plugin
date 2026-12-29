@@ -1,29 +1,13 @@
 import { WebSocketServer } from 'ws'
 import common from '../../lib/common/common.js'
 import { faceMap, pokeMap } from '../../model/face.js'
-import api from './api.js'
+import { bindApi } from './api.js'
 import { OneBotRPC } from './rpc.js'
 import { encodeMessage, parseSegments, uploadParams } from './segments.js'
 
 const sessions = new Map()
 const adapterName = 'OneBotv11'
 const accountId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null
-
-// 喵崽全局索引只能记录一个归属账号。删除时恢复同一联系人尚在线的其他账号。
-function releaseContact (account, type, id) {
-  const cache = account[type]
-  const original = cache.get(id)
-  cache.delete(id)
-  if (Bot[type]?.get(id) !== original) return
-  Bot[type]?.delete(id)
-  for (const other of Bot.adapter) {
-    const replacement = Bot[other]?.[type]?.get(id)
-    if (replacement) {
-      Bot[type].set(id, replacement)
-      break
-    }
-  }
-}
 
 function remember (map, id, ttl, origin) {
   const now = Date.now()
@@ -40,6 +24,12 @@ class OneBotv11 {
     this.bot = bot
     this.id = accountId(request?.headers?.['x-self-id'])
     this.rpc = new OneBotRPC(bot)
+    // 绑定连接
+    this.api = bindApi(id => {
+      if (!this.active || this.id !== id) throw new Error('OneBot 连接已失效')
+      return this.account
+    })
+    this.published = { gl: new Map(), fl: new Map(), gml: new Map() }
     this.sent = new Map()
     this.fileEvents = new Map()
     this.membersLoading = new Map()
@@ -72,7 +62,8 @@ class OneBotv11 {
     const index = Bot.adapter.indexOf(this.id)
     if (index !== -1) Bot.adapter.splice(index, 1)
     for (const type of ['gl', 'fl', 'gml']) {
-      for (const id of this.account[type].keys()) releaseContact(this.account, type, id)
+      for (const id of this.published[type].keys()) this.releaseContact(type, id)
+      this.account[type].clear()
     }
     delete Bot[this.id]
     if (Bot.uin === this.id) {
@@ -195,8 +186,7 @@ class OneBotv11 {
     const update = fields => {
       const members = account.gml.get(gid) ?? new Map()
       members.set(uid, { ...members.get(uid), user_id: uid, group_id: gid, ...fields })
-      account.gml.set(gid, members)
-      Bot.gml.set(gid, members)
+      this.storeContact('gml', gid, members)
       // 旧快照不应覆盖更晚到达的管理员或名片变更。
       this.memberChanges.get(gid)?.set(uid, members.get(uid))
     }
@@ -228,8 +218,8 @@ class OneBotv11 {
           this.memberChanges.get(gid)?.set(uid, null)
         }
         if (event.sub_type === 'decrease' && uid === this.id) {
-          releaseContact(account, 'gl', gid)
-          releaseContact(account, 'gml', gid)
+          this.releaseContact('gl', gid)
+          this.releaseContact('gml', gid)
           this.membersLoading.delete(gid)
           this.memberChanges.delete(gid)
           this.groupUpdates.delete(gid)
@@ -275,6 +265,7 @@ class OneBotv11 {
   }
 
   async LoadBot () {
+    const api = this.api
     if (!this.id || this.rpc.closed || this.active) return
     const old = sessions.get(this.id)
     if (old) {
@@ -366,7 +357,7 @@ class OneBotv11 {
   }
 
   async loadResources () {
-    const info = await api.get_login_info(this.id).catch(() => null)
+    const info = await this.api.get_login_info(this.id).catch(() => null)
     if (!this.active) return
     this.nickname = this.account.nickname = info?.nickname || ''
     if (Bot.uin === this.id) Bot.nickname = this.nickname
@@ -392,10 +383,38 @@ class OneBotv11 {
     return log
   }
 
+  // 保留归属
+  storeContact (type, id, value) {
+    const shared = Bot[type]
+    const owned = this.published[type]
+    this.account[type].set(id, value)
+    if (shared.has(id) && shared.get(id) !== owned.get(id)) return
+    shared.set(id, value)
+    owned.set(id, value)
+  }
+
+  releaseContact (type, id) {
+    const owned = this.published[type]
+    this.account[type].delete(id)
+    if (!owned.has(id)) return
+    const original = owned.get(id)
+    owned.delete(id)
+    const shared = Bot[type]
+    if (shared.get(id) !== original) return
+    shared.delete(id)
+    for (const other of Bot.adapter) {
+      const replacement = Bot[other]?.[type]?.get(id)
+      if (!replacement) continue
+      shared.set(id, replacement)
+      const session = sessions.get(other)
+      if (session?.account === Bot[other]) session.published[type].set(id, replacement)
+      break
+    }
+  }
+
   cacheContact (type, key, info) {
     const contact = { ...this.account[type].get(key), ...info, uin: this.id }
-    this.account[type].set(key, contact)
-    Bot[type].set(key, contact)
+    this.storeContact(type, key, contact)
   }
 
   async loadContacts (type, fetchList, key) {
@@ -413,9 +432,9 @@ class OneBotv11 {
           }
           for (const id of this.account[type].keys()) {
             if (current.has(id)) continue
-            releaseContact(this.account, type, id)
+            this.releaseContact(type, id)
             if (type === 'gl') {
-              releaseContact(this.account, 'gml', id)
+              this.releaseContact('gml', id)
               this.membersLoading.delete(id)
               this.memberChanges.delete(id)
               this.groupUpdates.delete(id)
@@ -433,15 +452,15 @@ class OneBotv11 {
   }
 
   loadGroup () {
-    return this.loadContacts('gl', () => api.get_group_list(this.id), 'group_id')
+    return this.loadContacts('gl', () => this.api.get_group_list(this.id), 'group_id')
   }
 
   loadFriendList () {
-    return this.loadContacts('fl', () => api.get_friend_list(this.id), 'user_id')
+    return this.loadContacts('fl', () => this.api.get_friend_list(this.id), 'user_id')
   }
 
   async refreshGroup (gid) {
-    const update = api.get_group_info(this.id, gid, true).catch(() => null)
+    const update = this.api.get_group_info(this.id, gid, true).catch(() => null)
     this.groupUpdates.set(gid, update)
     const group = await update
     if (this.groupUpdates.get(gid) !== update) return
@@ -461,8 +480,7 @@ class OneBotv11 {
         if (entry) members.set(id, { ...members.get(id), ...entry })
         else members.delete(id)
       }
-      this.account.gml.set(gid, members)
-      Bot.gml.set(gid, members)
+      this.storeContact('gml', gid, members)
       return members
     }).catch(() => this.account.gml.get(gid) ?? new Map()).finally(() => {
       if (this.membersLoading.get(gid) === task) {
@@ -475,6 +493,7 @@ class OneBotv11 {
   }
 
   pickGroup (group_id) {
+    const api = this.api
     const account = this.account
     const role = () => account.gml.get(group_id)?.get(this.id)?.role
     const notice = (content, options) => api.send_group_notice(this.id, group_id, content, options?.image ?? options)
@@ -561,7 +580,7 @@ class OneBotv11 {
   }
 
   async reactionUsers (id, emoji, opts) {
-    const data = await api.fetch_emoji_like(this.id, id, emoji, opts)
+    const data = await this.api.fetch_emoji_like(this.id, id, emoji, opts)
     const users = data?.emojiLikesList ?? data?.users ?? []
     return {
       ...data,
@@ -573,6 +592,7 @@ class OneBotv11 {
   }
 
   pickFriend (user_id) {
+    const api = this.api
     return {
       ...this.account.fl.get(user_id),
       user_id,
@@ -596,13 +616,16 @@ class OneBotv11 {
     }
   }
 
-  pickMember (group_id, user_id) {
-    const info = this.account.gml.get(group_id)?.get(user_id) ?? {}
+  pickMember (group_id, user_id, sender = {}) {
+    group_id = accountId(group_id) ?? group_id
+    user_id = accountId(user_id) ?? user_id
+    const cached = this.account.gml.get(group_id)?.get(user_id)
+    const info = { ...cached, ...sender, group_id, user_id }
+    const knownRole = ['member', 'admin', 'owner'].includes(info.role)
     return {
       ...info,
-      group_id,
-      user_id,
-      info: { ...info },
+      info,
+      _info: knownRole ? info : undefined,
       card: info.card || info.nickname,
       is_owner: info.role === 'owner',
       is_admin: ['owner', 'admin'].includes(info.role),
@@ -612,7 +635,7 @@ class OneBotv11 {
   }
 
   async getMemberMap (group_id, no_cache) {
-    const members = await api.get_group_member_list(this.id, group_id, no_cache)
+    const members = await this.api.get_group_member_list(this.id, group_id, no_cache)
     if (!Array.isArray(members)) throw new TypeError('群成员列表格式错误')
     return new Map(members.map(item => [Number(item.user_id), item]))
   }
@@ -636,7 +659,7 @@ class OneBotv11 {
         if (!this.active) break
         const key = domain + '.qq.com'
         try {
-          const response = await api.get_cookies(this.id, key)
+          const response = await this.api.get_cookies(this.id, key)
           if (response?.cookies) this.account.cookies[key] = response.cookies
         } catch (error) {
           if (Number(error.retcode) === 1404) break
@@ -652,7 +675,7 @@ class OneBotv11 {
   }
 
   async get_group_system_msg () {
-    const data = await api.get_group_system_msg(this.id)
+    const data = await this.api.get_group_system_msg(this.id)
     const requests = []
     for (const [key, sub_type] of [['join_requests', 'add'], ['invited_requests', 'invite']]) {
       for (const request of data?.[key] ?? []) {
@@ -671,17 +694,17 @@ class OneBotv11 {
 
   async upload_group_file (group_id, input, name, folder) {
     const file = await uploadParams(input, name)
-    return api.upload_group_file(this.id, group_id, file.file, file.name, folder)
+    return this.api.upload_group_file(this.id, group_id, file.file, file.name, folder)
   }
 
   async upload_private_file (user_id, input, name) {
     const file = await uploadParams(input, name)
-    return api.upload_private_file(this.id, user_id, file.file, file.name)
+    return this.api.upload_private_file(this.id, user_id, file.file, file.name)
   }
 
   /** 获取文件下载链接 */
   async getFileUrl (file_id) {
-    let file = await api.get_file(this.id, file_id)
+    let file = await this.api.get_file(this.id, file_id)
     if (file?.file_name?.endsWith('.json')) {
       file = file?.base64 ? `base64://${file?.base64}` : file.file
       const { url } = await Bot.FileToUrl(file, 'json')
@@ -700,13 +723,13 @@ class OneBotv11 {
 
   /** 设置精华 */
   async setEssenceMessage (msg_id) {
-    let res = await api.set_essence_msg(this.id, msg_id)
+    let res = await this.api.set_essence_msg(this.id, msg_id)
     return res?.errCode == 0 ? '加精成功' : res?.errCode
   }
 
   /** 移除群精华消息 **/
   async removeEssenceMessage (msg_id) {
-    let res = await api.delete_essence_msg(this.id, msg_id)
+    let res = await this.api.delete_essence_msg(this.id, msg_id)
     return res?.errCode == 0 ? '移精成功' : res?.errCode
   }
 
@@ -714,7 +737,7 @@ class OneBotv11 {
   async getGroupMemberInfo (group_id, user_id, refresh) {
     if (user_id == '88888' || user_id == 'stdin') user_id = this.id
     try {
-      let member = await api.get_group_member_info(this.id, group_id, user_id, refresh)
+      let member = await this.api.get_group_member_info(this.id, group_id, user_id, refresh)
       return member
     } catch {
       return { card: 'OneBotv11', nickname: 'OneBotv11' }
@@ -723,7 +746,7 @@ class OneBotv11 {
 
   /** 退群 */
   async quit (group_id) {
-    return await api.set_group_leave(this.id, group_id)
+    return await this.api.set_group_leave(this.id, group_id)
   }
 
   async makeForwardMsg (data) {
@@ -752,20 +775,23 @@ class OneBotv11 {
   }
 
   async recallMsg (msg_id) {
-    if (!Array.isArray(msg_id)) return api.delete_msg(this.id, msg_id)
-    return Promise.all(msg_id.map(id => api.delete_msg(this.id, id).catch(error => error)))
+    if (!Array.isArray(msg_id)) return this.api.delete_msg(this.id, msg_id)
+    return Promise.all(msg_id.map(id => this.api.delete_msg(this.id, id).catch(error => error)))
   }
 
   /** 获取禁言列表 */
   async getMuteList (group_id) {
-    return await api.get_prohibited_member_list(this.id, group_id)
+    return await this.api.get_prohibited_member_list(this.id, group_id)
   }
 
   async toMiaoEvent (data) {
+    const api = this.api
     const { post_type, group_id, user_id, message_type, message_id } = data
+    const isGroup = post_type === 'message' ? message_type === 'group' : !!group_id
+    const replyGroup = isGroup ? group_id : null
     const e = { ...data, self_id: this.id, uin: this.id, adapter: adapterName, bot: this.account }
     if (post_type === 'message') {
-      const result = await this.getMessage(data.message ?? data.raw_message, group_id)
+      const result = await this.getMessage(data.message ?? data.raw_message, replyGroup)
       e.message = result.message
       e.seq = data.message_seq ?? data.seq ?? message_id
       e.raw_message = result.raw_message
@@ -777,18 +803,14 @@ class OneBotv11 {
         e.getReply = async () => result.source
       }
       const sender = e.sender ??= {}
-      if (message_type === 'group') {
-        e.member = this.pickMember(group_id, user_id)
-        if (sender.role) {
-          e.member.is_admin = sender.role === 'admin' || sender.role === 'owner'
-          e.member.is_owner = sender.role === 'owner'
-        }
+      if (isGroup) {
+        e.member = this.pickMember(group_id, user_id, sender)
         e.member.mute = time => api.set_group_ban(this.id, group_id, user_id, time)
         e.group = this.pickGroup(group_id)
       } else {
         e.friend = this.pickFriend(user_id)
       }
-      if (e.log_message) common.info(this.id, group_id ? '收到群消息' : '收到好友消息', e.log_message.slice(0, 300))
+      if (e.log_message) common.info(this.id, replyGroup ? '收到群消息' : '收到好友消息', e.log_message.slice(0, 300))
       common.recvMsg(this.id, adapterName).catch(() => {})
     } else if (post_type === 'notice') {
       if (e.sub_type === 'poke') {
@@ -815,7 +837,7 @@ class OneBotv11 {
       }
     }
     e.recall = () => this.recallMsg(message_id)
-    e.reply = (msg, quote) => this.sendReplyMsg(e, group_id, user_id, msg, quote)
+    e.reply = (msg, quote) => this.sendReplyMsg(e, replyGroup, user_id, msg, quote)
     e.getAvatarUrl = (size = 0) => 'https://q1.qlogo.cn/g?b=qq&s=' + size + '&nk=' + user_id
     return e
   }
@@ -839,14 +861,14 @@ class OneBotv11 {
   }
 
   async getMsg (id) {
-    const value = await api.get_msg(this.id, id)
+    const value = await this.api.get_msg(this.id, id)
     if (!value || typeof value !== 'object') return null
     const [result] = await this.normalizeMessages([value], value.group_id)
     return result
   }
 
   async getForwardMsg (id) {
-    const result = await api.get_forward_msg(this.id, id)
+    const result = await this.api.get_forward_msg(this.id, id)
     return this.normalizeMessages(result?.messages ?? result?.message ?? result)
   }
 
@@ -1093,6 +1115,7 @@ class OneBotv11 {
   }
 
   async sendMessage (gid, uid, input, quote) {
+    const api = this.api
     const { message, raw_message, nodes, node, files } = await this.getOneBotv11(await input)
     if (!this.active) throw new Error('OneBot 连接已失效')
     const receipts = []
@@ -1120,6 +1143,7 @@ class OneBotv11 {
   }
 
   async sendApi (action, params) {
+    if (!this.active) throw new Error('OneBot 连接不可用')
     const result = await this.rpc.request(action, params)
     if (/^(send_(?:private_|group_)?(?:forward_)?msg|upload_(?:group|private)_file)$/.test(action)) {
       this.rememberSent(result.data)
