@@ -3,12 +3,42 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { setupReconnect } from './reconnect.js'
+import { DEFAULT_VERIFY, normalizeVerifyConfig } from './store.js'
+import {
+  buildBotDeviceInfo,
+  forwardTunnelFetch,
+  openVerifyTunnel,
+  toWsEndpoint
+} from './verify-tunnel.js'
 
-const NT_SLIDER_API = 'https://captcha-nt-api.928100.xyz'
-const NT_SLIDER_PAGE = 'https://CapNT.928100.xyz'
-const GT_SLIDER_URL = 'https://GT.928100.xyz/captcha/slider'
-const AUTH_API = 'https://captcha-api.928100.xyz'
-const AUTH_PAGE = 'https://Auth.928100.xyz'
+function submitSliderTicket (bot, ticket) {
+  if (ticket && typeof ticket === 'object') {
+    const t = String(ticket.ticket || '').trim()
+    const r = String(ticket.randstr || '').trim()
+    if (bot.submitSlider.length >= 2 && r) return bot.submitSlider(t, r)
+    return bot.submitSlider(r ? `${t},${r}` : t)
+  }
+  const str = String(ticket || '').trim()
+  if (bot.submitSlider.length >= 2 && str.includes(',')) {
+    const commaIdx = str.indexOf(',')
+    const t = str.slice(0, commaIdx).trim()
+    const r = str.slice(commaIdx + 1).trim()
+    if (t && r) return bot.submitSlider(t, r)
+  }
+  return bot.submitSlider(str)
+}
+
+async function buildQrImageSegment (url) {
+  if (!url) return null
+  try {
+    const mod = await import('qrcode')
+    const QRCode = mod.default || mod
+    const buf = await QRCode.toBuffer(String(url), { width: 260, margin: 2 })
+    return { type: 'image', file: buf }
+  } catch {
+    return null
+  }
+}
 
 export function setupLogin (bot, {
   id,
@@ -21,10 +51,42 @@ export function setupLogin (bot, {
   dataDir,
   onOnline,
   onOffline,
-  isCurrent
+  isCurrent,
+  fetchImpl = fetch,
+  WebSocketImpl = WebSocket
 }) {
   const retry = `发送 #ICQQ上线 ${id} 重新登录`
   const verifyHint = `发送 #ICQQ验证 ${id} `
+  const verifyCfg = normalizeVerifyConfig(config?.verify || DEFAULT_VERIFY, config?.captcha_url)
+  const verifyBase = verifyCfg.endpoint
+  const verifyMode = verifyCfg.mode
+  const verifyKey = verifyMode === 'key' ? verifyCfg.key : ''
+
+  const verifyHeaders = () => ({
+    'Content-Type': 'application/json',
+    ...(verifyMode === 'key' && verifyKey ? { Authorization: 'Bearer ' + verifyKey } : {})
+  })
+  const verifyWsOpts = () => (
+    verifyMode === 'key' && verifyKey
+      ? { headers: { Authorization: 'Bearer ' + verifyKey } }
+      : undefined
+  )
+  const verifyReady = () => Boolean(verifyBase && (verifyMode === 'public' || verifyKey))
+  const verifyMissingTip = () =>
+    !verifyBase
+      ? '未配置 verify.endpoint'
+      : verifyMode === 'key' && !verifyKey
+        ? '当前为 key 模式但未配置 verify.key'
+        : ''
+  const isNtMode = () => Boolean(bot.useNTLogin || bot.sig?.nt_challenge || bot.sig?.nt_captcha)
+  const verifyMeta = () => ({
+    client: 'Lain-plugin',
+    verifyMode,
+    platform: bot.config?.platform,
+    ver: bot.apk?.ver || bot.config?.ver || '',
+    loginMode: isNtMode() ? 'nt' : 'legacy'
+  })
+
   const reconnect = setupReconnect(bot, {
     id,
     password,
@@ -38,6 +100,9 @@ export function setupLogin (bot, {
     logger?.mark?.(Array.isArray(msg) ? msg.filter(i => typeof i === 'string').join('\n') : String(msg))
   }
 
+  let sliderSeq = 0
+  let authSeq = 0
+
   bot.on('system.login.qrcode', async data => {
     reconnect.verifying()
     const qrPath = path.join(dataDir, 'qrcode.png')
@@ -47,68 +112,124 @@ export function setupLogin (bot, {
       logger?.mark?.(`扫码登录二维码已保存：${qrPath}`)
     } catch {}
     await emitText([`[ICQQ:${id}] 请使用手机 QQ 扫码登录`, { type: 'image', file: data.image }])
-    for (;;) {
+    for (let poll = 0; poll < 60; poll++) {
       await sleep(3000)
-      if (!isCurrent()) return
+      if (!isCurrent() || bot.isOnline?.()) return
       try {
-        const { retcode } = await bot.queryQrcodeResult()
-        if (retcode === 0) return bot.qrcodeLogin()
+        const { retcode, uin } = await bot.queryQrcodeResult()
+        if (!isCurrent() || bot.isOnline?.()) return
+        if (retcode === 0) {
+          if (uin && Number(uin) !== Number(id)) {
+            return emitText(`[ICQQ:${id}] 扫码账号(${uin})与配置账号(${id})不一致，已取消登录`)
+          }
+          return bot.qrcodeLogin()
+        }
         if (retcode === 17) return emitText(`[ICQQ:${id}] 二维码已过期，${retry}`)
         if (retcode === 54) return emitText(`[ICQQ:${id}] 登录已取消，${retry}`)
       } catch {
         return
       }
     }
+    return emitText(`[ICQQ:${id}] 二维码等待扫码超时，${retry}`)
   })
 
   bot.on('system.login.slider', async data => {
     reconnect.verifying()
+    const seq = ++sliderSeq
     const fnc = {}
-    const isNT = Boolean(bot.useNTLogin || bot.sig?.nt_challenge || bot.sig?.nt_captcha)
+    let tunnelError = null
+    const sliderApi = `${verifyBase}/captcha/slider?key=${encodeURIComponent(id)}`
+    const ensureVerifyReady = async () => {
+      if (!verifyReady()) {
+        await emitText(`[ICQQ:${id}] ${verifyMissingTip()}（请在 ICQQ.yaml 的 verify 中配置）`)
+        return false
+      }
+      return true
+    }
 
-    if (isNT) {
-      const apiUrl = `${NT_SLIDER_API}/?key=${id}`
+    const registerTunnelSlider = async () => {
+      if (!(await ensureVerifyReady())) return false
+      let regRes
+      let reg
       try {
-        for (let i = 0; i < 60; i++) {
-          if (!isCurrent()) return
-          const res = await (await fetch(apiUrl)).json()
-          logger?.debug?.('Ticket init', res)
-          if (String(res.status) === '0') break
-          await sleep(3000)
-        }
+        regRes = await fetchImpl(sliderApi, {
+          method: 'POST',
+          headers: verifyHeaders(),
+          body: JSON.stringify({ url: data.url, requireTunnel: true, ...verifyMeta() })
+        })
+        reg = await regRes.json().catch(() => ({}))
       } catch (err) {
-        logger?.error?.('NT 滑块接口初始化失败', err?.message || err)
-        return emitText(`[ICQQ:${id}] 滑动验证初始化失败，${retry}`)
+        logger?.error?.('连接验证服务失败', err?.message || err)
+        await emitText(`[ICQQ:${id}] 连接验证服务失败：${err?.message || err}，${retry}`)
+        return false
       }
-
-      const params = new URL(data.url).searchParams.toString()
-      await emitText(`[ICQQ:${id}] 请打开下方链接完成滑动验证\n${NT_SLIDER_PAGE}?${params}`)
+      if (!regRes.ok || !reg?.ok) {
+        await emitText(`[ICQQ:${id}] 注册滑块验证失败：${reg?.message || `HTTP ${regRes.status}`}，${retry}`)
+        return false
+      }
+      const sliderSid = reg.sid || ''
+      if (!sliderSid) {
+        await emitText(`[ICQQ:${id}] 验证服务未返回会话 ID，已停止验证以防 IP 不一致，${retry}`)
+        return false
+      }
+      try {
+        fnc.close = await openVerifyTunnel({
+          verifyBase,
+          sid: sliderSid,
+          id,
+          wsOpts: verifyWsOpts(),
+          WebSocketImpl,
+          fetchImpl,
+          onDisconnect: reason => {
+            tunnelError = new Error(`验证 WS 出口隧道已断开 (${reason})`)
+          }
+        })
+      } catch (err) {
+        logger?.error?.('建立滑块验证 WS 出口隧道失败', err?.message || err)
+        await emitText(`[ICQQ:${id}] 建立验证 WS 出口隧道失败（已停止验证以防 IP 不一致）：${err?.message || err}`)
+        return false
+      }
+      const pageUrl = `${verifyBase}${reg.verifyPath || `/captcha/slider?key=${encodeURIComponent(id)}`}`
+      await emitText(`[ICQQ:${id}] 请打开下方链接完成安全验证\n${pageUrl}`)
       fnc.ticket = async () => {
-        const res = await (await fetch(apiUrl)).json()
-        logger?.debug?.('Ticket poll', res)
-        if (String(res.status) !== '0' && res.ticket && res.randstr) {
-          return { ticket: res.ticket, randstr: res.randstr }
+        const r = await fetchImpl(sliderApi, {
+          method: 'POST',
+          headers: verifyHeaders(),
+          body: JSON.stringify({ submit: id, sid: sliderSid })
+        })
+        const res = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(res?.message || `轮询失败 (${r.status})`)
+        if (res.state === 'expired' || res.state === 'closed') {
+          throw new Error('验证会话已超时或被关闭')
         }
+        return res.data?.ticket
       }
+      return true
+    }
+
+    if (isNtMode()) {
+      if (!(await registerTunnelSlider())) return
     } else {
       await emitText(
-        `[ICQQ:${id}] 请选择滑动验证方式\n` +
-        `Bot 与浏览器处于同一网络下推荐网页，否则网页反代\n\n` +
+        `[ICQQ:${id}] 请选择安全验证方式\n` +
+        'Bot 与浏览器处于同一网络下推荐网页，否则网页反代\n\n' +
         `网页反代验证：${verifyHint}网页反代\n` +
         `网页验证：${verifyHint}网页\n` +
-        `请求码验证：${verifyHint}请求码\n` +
+        `短链验证：${verifyHint}请求码\n` +
         `手动验证：${verifyHint}<ticket>\n` +
         data.url
       )
       const msg = await waitVerify()
-      if (!isCurrent()) return
+      if (!isCurrent() || seq !== sliderSeq) return
 
       switch (msg) {
         case '网页反代': {
-          const url = `${GT_SLIDER_URL}?key=${id}`
-          const ws = new WebSocket(url)
+          if (!(await ensureVerifyReady())) return
+          const wsUrl = toWsEndpoint(verifyBase, `/captcha/slider?key=${encodeURIComponent(id)}`)
+          const wsOpts = verifyWsOpts()
+          const ws = wsOpts ? new WebSocketImpl(wsUrl, wsOpts) : new WebSocketImpl(wsUrl)
           const wsSend = payload => {
-            logger?.debug?.(`发送 ${url}`, payload)
+            logger?.debug?.(`发送 ${sliderApi}`, payload)
             ws.send(JSON.stringify(payload))
           }
           let ticket
@@ -118,32 +239,27 @@ export function setupLogin (bot, {
           }
           fnc.close = () => ws.terminate()
           ws.on('close', () => {
-            logger?.debug?.(`连接关闭 ${url}`)
-            ticket ??= new Error(`连接关闭 ${url}`)
+            logger?.debug?.(`连接关闭 ${sliderApi}`)
+            ticket ??= new Error(`连接关闭 ${sliderApi}`)
           })
           ws.on('error', err => {
-            logger?.debug?.(`连接错误 ${url}`, err?.message || err)
-            ticket ??= new Error(`连接错误 ${url}`)
+            logger?.debug?.(`连接错误 ${sliderApi}`, err?.message || err)
+            ticket ??= new Error(`连接错误 ${sliderApi}`)
             fnc.close()
           })
           ws.on('open', () => {
-            wsSend({ type: 'register', payload: { url: data.url } })
-            void emitText(`[ICQQ:${id}] 请打开链接完成滑动验证：\n${url}`)
+            wsSend({ type: 'register', payload: { url: data.url, ...verifyMeta() } })
+            void emitText(`[ICQQ:${id}] 请打开链接完成安全验证：\n${sliderApi}`)
           })
           ws.on('message', async raw => {
             try {
               const packet = JSON.parse(raw.toString())
-              logger?.debug?.(`收到 ${url}`, packet)
+              logger?.debug?.(`收到 ${sliderApi}`, packet)
               if (packet.type === 'ticket') {
-                ticket = packet.payload.ticket
+                ticket = packet.payload?.ticket
                 fnc.close()
               } else if (packet.type === 'handle') {
-                const { url: targetUrl, ...opts } = packet.payload
-                const req = await fetch(targetUrl, opts)
-                packet.payload = {
-                  result: Buffer.from(await req.arrayBuffer()).toString('base64'),
-                  headers: Object.fromEntries(req.headers.entries())
-                }
+                packet.payload = await forwardTunnelFetch(packet.payload, fetchImpl)
                 wsSend(packet)
               }
             } catch (err) {
@@ -152,191 +268,150 @@ export function setupLogin (bot, {
           })
           break
         }
-        case '网页': {
-          const url = `${GT_SLIDER_URL}?key=${id}`
-          try {
-            await fetch(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ url: data.url })
-            })
-            await emitText(`[ICQQ:${id}] 请打开链接完成滑动验证：\n${url}`)
-          } catch (err) {
-            logger?.error?.('网页滑块注册失败', err?.message || err)
-            return emitText(`[ICQQ:${id}] 滑动验证注册失败，${retry}`)
-          }
-          fnc.ticket = async () => {
-            const res = await (await fetch(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ submit: id })
-            })).json()
-            return res.data?.ticket
-          }
-          break
-        }
+        case '网页':
         case '请求码': {
-          const url = data.url.replace('ssl.captcha.qq.com', 'txhelper.glitch.me')
-          let code
-          try {
-            code = await (await fetch(url)).text()
-            await emitText(`[ICQQ:${id}] 请求码：${code}`)
-          } catch (err) {
-            logger?.error?.('获取滑块请求码失败', err?.message || err)
-            return emitText(`[ICQQ:${id}] 获取请求码失败，${retry}`)
-          }
-          fnc.ticket = async () => {
-            const res = await (await fetch(url)).text()
-            if (res !== code) return res
-          }
+          if (!(await registerTunnelSlider())) return
           break
         }
         default:
-          return bot.submitSlider(msg)
+          return submitSliderTicket(bot, msg)
       }
     }
 
     try {
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 60 && seq === sliderSeq; i++) {
+        if (tunnelError) throw tunnelError
         await sleep(3000)
-        if (!isCurrent()) {
-          fnc.close?.()
-          return
-        }
+        if (!isCurrent() || seq !== sliderSeq) return
+        if (tunnelError) throw tunnelError
         const ticket = await fnc.ticket()
         if (ticket) {
           fnc.close?.()
-          if (typeof ticket === 'object') {
-            if (bot.submitSlider.length >= 2) return await bot.submitSlider(ticket.ticket, ticket.randstr)
-            return await bot.submitSlider(`${ticket.ticket},${ticket.randstr}`)
-          }
-          return await bot.submitSlider(ticket)
+          return await submitSliderTicket(bot, ticket)
         }
       }
     } catch (err) {
+      if (seq !== sliderSeq) return
       logger?.error?.('滑动验证错误', err?.message || err)
+      return emitText(`[ICQQ:${id}] 安全验证中断：${err?.message || '未知错误'}，${retry}`)
+    } finally {
       fnc.close?.()
-      return emitText(`[ICQQ:${id}] 滑动验证错误，${retry}`)
     }
-    fnc.close?.()
-    return emitText(`[ICQQ:${id}] 滑动验证超时，${retry}`)
+    if (seq === sliderSeq) {
+      return emitText(`[ICQQ:${id}] 安全验证超时，${retry}`)
+    }
   })
 
-  bot.on('system.login.device', async data => {
+  const runAuthVerify = async ({ subKind = 'auth', rawUrl = '', deviceOverride = null }) => {
     reconnect.verifying()
-    if (bot.useNTLogin) {
-      await emitText(
-        `[ICQQ:${id}] 触发设备验证\n` +
-        `请在 QQ 内点击下方链接完成验证（复制到浏览器无效）\n` +
-        `通过验证后${verifyHint}继续登录\n\n` +
-        data.url
-      )
-      for (;;) {
-        const reply = await waitVerify()
-        if (!isCurrent()) return
-        if (reply === '继续登录') return bot.login()
-      }
-    } else {
-      await emitText(
-        `[ICQQ:${id}] 请选择设备锁验证方式\n` +
-        `短信验证：${verifyHint}短信\n` +
-        `扫码验证：扫码完成后，${verifyHint}继续登录\n\n` +
-        data.url
-      )
-      for (;;) {
-        const msg = await waitVerify()
-        if (!isCurrent()) return
-        if (msg === '短信') {
-          bot.sendSmsCode()
-          await emitText(`[ICQQ:${id}] 短信已发送，请${verifyHint}<验证码>`)
-          const code = await waitVerify()
-          if (!isCurrent()) return
-          return bot.submitSmsCode(code)
+    const seq = ++authSeq
+    const isDevice = subKind === 'device'
+    const title = isDevice ? '设备锁验证' : '安全验证'
+    const authApi = `${verifyBase}/captcha/auth?key=${encodeURIComponent(id)}`
+    let displayUrl = ''
+    let authSid = ''
+
+    if (verifyReady()) {
+      try {
+        const regRes = await fetchImpl(authApi, {
+          method: 'POST',
+          headers: verifyHeaders(),
+          body: JSON.stringify({
+            register: true,
+            url: rawUrl || '',
+            subKind,
+            device: buildBotDeviceInfo(bot, deviceOverride),
+            ...verifyMeta()
+          })
+        })
+        const reg = await regRes.json().catch(() => ({}))
+        if (regRes.ok && reg.authPath) {
+          displayUrl = `${verifyBase}${reg.authPath}`
+          authSid = reg.sid || ''
+        } else if (regRes.status === 429) {
+          return emitText(`[ICQQ:${id}] ${reg?.message || '安全验证触发频率熔断保护，请改用扫码登录或稍后再试'}`)
+        } else {
+          logger?.warn?.(`注册${title}会话失败`, regRes.status, reg)
         }
-        if (msg === '继续登录') return bot.login()
+      } catch (err) {
+        logger?.warn?.(`注册${title}会话失败`, err?.message || err)
       }
     }
+
+    const allowSms = isDevice && !isNtMode() && typeof bot.sendSmsCode === 'function'
+    const smsLine = allowSms ? `短信验证：${verifyHint}短信\n` : ''
+    if (rawUrl) {
+      const qrImg = await buildQrImageSegment(rawUrl)
+      const text =
+        `[ICQQ:${id}] 触发${title}（请在手机 QQ 内扫码打开）\n` +
+        smsLine +
+        `请使用手机 QQ 扫描二维码，或复制链接在 QQ 内打开完成验证；完成后${authSid ? '点击网页「已通过验证」或' : ''}${verifyHint}继续登录\n` +
+        (displayUrl ? `核验页面（含二维码/继续登录）：${displayUrl}\n` : '') +
+        `原始链接：${rawUrl}`
+      await emitText(qrImg ? [text, qrImg] : text)
+    } else {
+      await emitText(
+        `[ICQQ:${id}] 触发${title}\n` +
+        smsLine +
+        `请在手机 QQ 内完成验证，完成后${authSid ? '点击网页「已通过验证」或' : ''}${verifyHint}继续登录` +
+        (displayUrl ? `\n核验页面：${displayUrl}` : '')
+      )
+    }
+
+    let done = false
+    const resumeLogin = () => (isDevice ? bot.login() : bot.login(id, password))
+
+    const manualLoop = (async () => {
+      while (!done && isCurrent() && seq === authSeq) {
+        const msg = String((await waitVerify()) ?? '').trim()
+        if (done || !isCurrent() || seq !== authSeq) return
+        if (allowSms && msg === '短信') {
+          bot.sendSmsCode()
+          await emitText(`[ICQQ:${id}] 短信已发送，请${verifyHint}<验证码>`)
+          const code = String((await waitVerify()) ?? '').trim()
+          if (done || !isCurrent() || seq !== authSeq) return
+          done = true
+          return bot.submitSmsCode(code)
+        }
+        if (msg === '继续登录') {
+          done = true
+          return resumeLogin()
+        }
+      }
+    })()
+
+    if (!authSid) return manualLoop
+
+    const pollLoop = (async () => {
+      for (let i = 0; i < 100 && !done && isCurrent() && seq === authSeq; i++) {
+        await sleep(3000)
+        if (done || !isCurrent() || seq !== authSeq) return
+        try {
+          const r = await fetchImpl(authApi, {
+            method: 'POST',
+            headers: verifyHeaders(),
+            body: JSON.stringify({ submit: id, sid: authSid })
+          })
+          const res = await r.json().catch(() => ({}))
+          if (res.confirmed || res.state === 'verified') {
+            done = true
+            await emitText(`[ICQQ:${id}] 已收到网页验证确认，正在继续登录...`)
+            return resumeLogin()
+          }
+          if (res.state === 'expired' || res.state === 'closed') return
+        } catch {}
+      }
+    })()
+
+    return Promise.race([manualLoop, pollLoop])
+  }
+
+  bot.on('system.login.device', async data => {
+    return runAuthVerify({ subKind: 'device', rawUrl: data?.url || '' })
   })
 
   bot.on('system.login.auth', async data => {
-    reconnect.verifying()
-    const api = reqPath => `${AUTH_API}/${reqPath}?uin=${id}`
-    await emitText(`[ICQQ:${id}] 请打开下方链接完成登录验证\n${AUTH_PAGE}?uin=${id}`)
-
-    const checkStatus = async () => {
-      for (let i = 0; i < 60; i++) {
-        if (!isCurrent()) return
-        try {
-          const res = await (await fetch(api('get-verify-status'))).json()
-          if (res.status === 1) return bot.login(id, password)
-          if (res.status !== 0) logger?.warn?.('登录验证状态异常', res)
-        } catch (err) {
-          logger?.error?.('登录验证请求错误', err?.message || err)
-        }
-        await sleep(5000)
-      }
-      return emitText(`[ICQQ:${id}] 登录验证超时，${retry}`)
-    }
-
-    try {
-      const res = await (await fetch(api('query-bound-phone'))).json()
-      if (res?.retcode === 0) {
-        logger?.info?.('存在设备信息缓存，开始登录验证')
-        return checkStatus()
-      }
-    } catch (err) {
-      logger?.warn?.('查询设备信息缓存失败', err?.message || err)
-    }
-
-    let ticket
-    for (let i = 0; i < 60; i++) {
-      if (!isCurrent()) return
-      try {
-        const res = await (await fetch(api('get-ticket'))).json()
-        if (res.status === 0 && res.data?.ticket && res.data?.randstr) {
-          ticket = res.data
-          break
-        }
-        if (res.status !== 1) logger?.warn?.('ticket 状态异常', res)
-      } catch (err) {
-        logger?.error?.('ticket 请求错误', err?.message || err)
-      }
-      await sleep(5000)
-    }
-    if (!ticket) return emitText(`[ICQQ:${id}] ticket 验证超时，${retry}`)
-
-    const sig = decodeURIComponent(data.url || '').match(/sig=([^&]+)/)?.[1]
-    if (!sig) logger?.warn?.('sig 提取失败')
-
-    const payload = {
-      version: bot.apk?.ver,
-      sig,
-      ticket: ticket.ticket,
-      randstr: ticket.randstr,
-      guid: data.device?.guid,
-      qimei: data.device?.qimei,
-      appid: data.device?.subappid
-    }
-
-    for (let i = 0; i < 5; i++) {
-      if (!isCurrent()) return
-      try {
-        const res = await (await fetch(api('upload-qqInfo'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        })).json()
-        if (res.status === 0) {
-          logger?.info?.('设备信息上传成功，开始登录验证')
-          return checkStatus()
-        }
-        logger?.warn?.('设备信息上传返回异常', res)
-      } catch (err) {
-        logger?.error?.('设备信息上传错误', err?.message || err)
-      }
-      await sleep(5000)
-    }
-    return emitText(`[ICQQ:${id}] 设备信息上传超时，${retry}`)
+    return runAuthVerify({ subKind: 'auth', rawUrl: data?.url || '', deviceOverride: data?.device || null })
   })
 
   bot.on('system.login.error', data => {

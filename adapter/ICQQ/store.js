@@ -6,6 +6,12 @@ import { parseConfig, updateYamlFile } from '../../lib/config/accounts.js'
 
 const template = new URL('../../config/defSet/ICQQ.yaml', import.meta.url)
 
+export const DEFAULT_VERIFY = {
+  endpoint: 'https://qverify.94278.top',
+  mode: 'key',
+  key: 'mqv_3b060aea5106228c1e4fd8fe40a752bb76c16c25b7f9a822'
+}
+
 export const DEFAULT_RECONNECT = {
   enable: true,
   kickoff: true,
@@ -19,6 +25,7 @@ export const defaultIcqqConfig = () => ({
   autoConnect: true,
   parallel_load: false,
   sign_api_addr: '',
+  verify: { ...DEFAULT_VERIFY },
   bot: {},
   reconnect: { ...DEFAULT_RECONNECT },
   accounts: []
@@ -69,6 +76,29 @@ export function validateUrl (value, label) {
   return value.trim()
 }
 
+export function normalizeVerifyConfig (rawVerify, legacyCaptchaUrl = '') {
+  if (rawVerify !== undefined && (!rawVerify || typeof rawVerify !== 'object' || Array.isArray(rawVerify))) {
+    throw new Error('ICQQ verify 配置应为对象')
+  }
+  const src = rawVerify || {}
+  const rawEndpoint = src.endpoint !== undefined && String(src.endpoint).trim() !== ''
+    ? String(src.endpoint).trim()
+    : (legacyCaptchaUrl ? String(legacyCaptchaUrl).trim() : DEFAULT_VERIFY.endpoint)
+  validateUrl(rawEndpoint, 'ICQQ 验证服务地址')
+  const rawMode = src.mode === undefined || src.mode === '' ? DEFAULT_VERIFY.mode : String(src.mode).trim().toLowerCase()
+  if (!['key', 'public'].includes(rawMode)) {
+    throw new Error('ICQQ verify.mode 仅支持 key 或 public')
+  }
+  const rawKey = src.key === undefined
+    ? DEFAULT_VERIFY.key
+    : String(src.key ?? '').trim()
+  return {
+    endpoint: rawEndpoint.replace(/\/+$/, ''),
+    mode: rawMode,
+    key: rawKey
+  }
+}
+
 export function validateIcqqConfig (cfg) {
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
     throw new Error('ICQQ.yaml 格式无效')
@@ -78,6 +108,7 @@ export function validateIcqqConfig (cfg) {
   }
   validateUrl(cfg.captcha_url, 'ICQQ 验证码站点')
   validateUrl(cfg.sign_api_addr, 'ICQQ 全局签名地址')
+  const normalizedVerify = normalizeVerifyConfig(cfg.verify, cfg.captcha_url)
   if (cfg.bot !== undefined && (typeof cfg.bot !== 'object' || Array.isArray(cfg.bot))) {
     throw new Error('ICQQ bot 透传配置应为对象')
   }
@@ -109,6 +140,7 @@ export function validateIcqqConfig (cfg) {
   return {
     ...defaultIcqqConfig(),
     ...cfg,
+    verify: normalizedVerify,
     bot: { ...(cfg.bot || {}) },
     reconnect: cfg.reconnect === false ? false : { ...DEFAULT_RECONNECT, ...(cfg.reconnect || {}) }
   }

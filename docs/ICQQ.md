@@ -46,6 +46,11 @@ autoConnect: true
 parallel_load: false
 sign_api_addr: "https://sign.example.com/?key=YOUR_KEY"
 
+verify:
+  endpoint: "https://qverify.94278.top"
+  mode: "key"
+  key: "mqv_3b060aea5106228c1e4fd8fe40a752bb76c16c25b7f9a822"
+
 bot: {}
 
 reconnect:
