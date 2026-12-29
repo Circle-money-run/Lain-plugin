@@ -6,7 +6,6 @@ import { parseConfig, updateYamlFile } from '../../lib/config/accounts.js'
 
 const template = new URL('../../config/defSet/ICQQ.yaml', import.meta.url)
 
-export const DEFAULT_CAPTCHA_URL = 'https://captcha.521002.xyz'
 export const DEFAULT_RECONNECT = {
   enable: true,
   kickoff: true,
@@ -19,7 +18,6 @@ export const DEFAULT_RECONNECT = {
 export const defaultIcqqConfig = () => ({
   autoConnect: true,
   parallel_load: false,
-  captcha_url: DEFAULT_CAPTCHA_URL,
   sign_api_addr: '',
   bot: {},
   reconnect: { ...DEFAULT_RECONNECT },

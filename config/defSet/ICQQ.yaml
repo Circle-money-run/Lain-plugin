@@ -2,7 +2,6 @@
 # 使用前请先在 plugins/Lain-plugin 目录独立安装 @icqqjs/icqq（详见 docs/ICQQ.md）。
 autoConnect: true
 parallel_load: false
-captcha_url: https://captcha.521002.xyz
 sign_api_addr: ""
 
 # 透传给独立 ICQQClient 的额外配置（如 log_level、cache_group_member、font_id 等）
