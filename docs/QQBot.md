@@ -25,6 +25,7 @@ pnpm install --filter lain-plugin
 把下面两处 `APP_ID` 换成同一个 AppID，把 `APP_SECRET` 换成该机器人的 AppSecret，保留引号。文件里已有 `token:` 时，只在它下面添加缩进的账号块。多个账号在同一层并列，每个 AppID 只写一次。
 
 ```yaml
+smallbtn: false  # 全局，与 token 同级
 token:
   "APP_ID":
     appid: "APP_ID"
@@ -35,6 +36,7 @@ token:
     allMsg: false
     newapi: false
     intents: []
+    # smallbtn: true  # 此账号覆盖全局
     markdown:
       type: 0
     other:
@@ -94,6 +96,17 @@ token:
 
 只接频道时，使用 `model: 1` 并按权限选择 `allMsg`。同一个机器人同时接入群和频道时用 `model: 0`，不用重复填写 AppID。平台权限限制仍然生效。
 
+## 内置菜单
+
+`#Lain帮助` 和 `#铃音帮助` 均可打开主帮助。所有人可查看 `#ID`、`#Lain版本`；以下分类仅主人可用，分类名放在 `#Lain` 和 `帮助` 之间：
+
+- 全局、控制台：设置面板、临时文件服务和标准输入。管理：版本、日志、更新与主人设置。
+- QQBot → 连接、MD（下一级为数字模式）、小按钮、其他设置。私聊可查看账号；统计启用后显示 DAU 入口，图表需有历史数据。
+- 三叶草、微信：查看版本与安装包，或管理微信登录和显示设置。
+- KOOK、Discord：自动连接、按钮发送及 KOOK 卡片发送；私聊可查状态并填写上下线序号。上线按配置顺序，下线按在线顺序。
+
+群聊需手动发送，配置变更即使在单聊也只填入。请补齐模板 ID、账号、序号等参数后再发送。令牌、密钥请在本机配置。分类及相应结果可返回主帮助。键盘由 QQBot 群聊和单聊的 Markdown 规则附加；频道和其他适配器可直接发送分类命令查看文字。若切换为 `legacy` 或数字 `0` 后键盘消失，可手动发送 `#QQBotMD auto` 恢复自动模式。
+
 ## 管理命令
 
 以下命令限主人使用。请在已有主人权限的入口执行。尖括号内的内容需要替换。
@@ -108,6 +121,8 @@ token:
 | `#Lain强制重连QQBot` | 按当前配置重新创建客户端，适合修改密钥、连接模式、端口或订阅后使用。会影响配置中的其他账号 |
 | `#QQBot设置前缀 <AppID>:关闭` | 关闭指定账号的前缀转换。恢复时将 `关闭` 改成 `开启` |
 | `#QQBot设置MD <AppID>:<模板ID>` | 设置指定账号的 Markdown 模板 |
+| `#QQBot小按钮 开` / `#QQBot小按钮 关` | 为当前 QQBot 强制开启或关闭小按钮 |
+| `#QQBot小按钮 123456789:开` / `#QQBot小按钮 123456789：默认` | 指定账号；`默认` 删除账号覆盖，跟随全局。当前账号可用 `#QQBot小按钮 默认` |
 | `#QQBotMD auto` | 切换当前 QQBot 的 Markdown 模式，可用 `auto`、`raw`、`template`、`legacy` |
 | `#QQBotMD <AppID>:2` | 指定账号切回数字模式 `0` 至 `4`，`0` 关闭自动转换 |
 
@@ -117,7 +132,7 @@ token:
 
 添加命令的第一个 `0` 表示正式环境，改为 `1` 表示沙箱。第二个 `0` 表示公域，改为 `1` 表示接收私域频道全量消息，需有对应权限。AppID 按开放平台原值完整填写，支持 9 位和 10 位等纯数字 ID，不要删减位数。AppSecret 使用同一机器人的开发密钥。
 
-`markdown` 和 `other` 的修改可热更新。删除账号后请重启。**再次提交已有 AppID 的账号设置会删除该账号配置**。修改凭证请直接编辑本地文件。如果密钥已出现在聊天、截图或日志中，请在开放平台重置，然后更新本地 `secret` 并强制重连或重启。
+`smallbtn`（全局和账号）、`markdown` 和 `other` 的修改可热更新。删除账号后请重启。**再次提交已有 AppID 的账号设置会删除该账号配置**。修改凭证请直接编辑本地文件。如果密钥已出现在聊天、截图或日志中，请在开放平台重置，然后更新本地 `secret` 并强制重连或重启。
 
 ## 媒体
 
@@ -136,6 +151,17 @@ Webhook 只负责接收事件。只转发 `/qqbot/webhook` 时，QQ 仍无法通
 群聊和单聊的 `record` 语音段可由 `Bot.silkToUrl(file)` 返回可访问的 URL。没有该接口或接口未返回 URL 时，适配器通过 FFmpeg 和 Silk 编码器在本地转码。`audio`、`video` 和 `file` 消息段使用 `Bot.FormatFile(file)` 处理后交给 SDK。
 
 ## Markdown 与按钮
+
+### 小按钮
+
+在 `plugins/Lain-plugin/config/config/token.yaml` 顶层设置 `smallbtn: true`，或在 `token` 下对应 AppID 内与 `markdown` 同级设置。请使用布尔值，不加引号。优先级：本次 `e.smallbtn` > 账号 > 全局 > 关闭。主人命令只修改账号，支持与 `#QQBotMD` 相同的前缀和账号选择方式。
+
+```js
+e.smallbtn = true // false 可强制本次使用普通大小
+await e.reply(['请选择', ...Bot.Button([{ text: '帮助', input: '#帮助', style: 3 }])])
+```
+
+覆盖值只用于下一次回复（含分片和回退）。群聊和单聊主动发送、被动回复均支持原生及模板 Markdown。开启后 SDK 为按钮行生成的键盘写入 `keyboard.content.style.font_size = 'small'`，不改变按钮颜色、手工 `keyboard` 内容或键盘模板 ID。已转为行内蓝字的指令不生成键盘。此设置不启用 Markdown，也不改变频道消息。
 
 ### 原生 Markdown
 

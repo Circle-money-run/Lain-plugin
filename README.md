@@ -6,6 +6,9 @@
 ### 适用于`Lain-plugin`的`QQBot`适配器的统计插件:[22009-plugin](https://gitee.com/zzwh12/22009-plugin)
 
 ## 使用
+
+发送 `#Lain帮助` 或 `#铃音帮助` 查看常用命令。主人可进入全局、控制台、管理、QQBot、KOOK、Discord、三叶草和微信分类。没有键盘时直接发送图片中的分类命令，例如 `#LainQQBot帮助`。详见[内置菜单](docs/QQBot.md#内置菜单)。
+
 ### 0. 可选设置
 
 仅通过适配器接入时，可在 Miao-Yunzai 的 `config/config/bot.yaml` 中设置 `skip_login: true`，跳过主框架的账号登录。

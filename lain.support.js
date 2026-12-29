@@ -1,194 +1,134 @@
-const list = [
-  { label: '铃音帮助', data: '#铃音帮助' },
-  { label: '设置主人', data: '#设置主人' }
+import { category, categoryRule } from './model/help.js'
+
+const fill = (label, data) => ({ label, data, send: false })
+const go = (name, label = name) => ({ label, data: `#Lain${name}帮助`, send: true })
+const home = go('', '主帮助')
+const version = { label: '版本', data: '#Lain版本', send: true }
+const id = { label: '查看ID', data: '#ID', send: true }
+const panel = { label: '设置面板', data: '#铃音设置', send: true }
+const account = { label: '查看账号', data: '#QQBot账号', send: true }
+const parent = { 连接: 'QQBot', MD: 'QQBot', 数字模式: 'MD', 小按钮: 'QQBot', 其他设置: 'QQBot' }
+
+// 仅匹配插件实际处理的结果；具体设置优先于账号接入。
+const results = [
+  [/^#(?:三叶草|shamrock)(?:版本|更新日志|(?:发布|测试)?(?:安装包|apk))$|^#铃音设置三叶草/i, '三叶草'],
+  [/^#微信(?:登[录陆]|账号|删除.*)$|^#铃音设置(?:PC)?微信/, '微信'],
+  [/^#(?:重载|重新加载)资源/, '管理'],
+  [/^#铃音设置标准输入.*/, '控制台'],
+  [/^#铃音设置(?:(?:端口|IP|url|文件过期时间).*)?$/, '全局'],
+  [/^#QQ(?:群|Bot|频道)小按钮\s*(?:\d+\s*[:：]\s*)?(?:开|关|默认)\s*$/i, '小按钮'],
+  [/^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?[0-4]\s*$/i, '数字模式'],
+  [/^#QQ(?:群|Bot|频道)(?:(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?(?:auto|raw|template|legacy)\s*|设置(?:MD|markdown).+)$/i, 'MD'],
+  [/^#QQ(?:群|Bot|频道)设置(?:QQ图床|前缀|防倒卖).+$/i, '其他设置'],
+  [/^#QQ(?:群|Bot|频道)?设置\s*[01][:：]/i, '连接'],
+  [/^#(?:Lain|铃音)(?:强制)?重连(?:QQ|群|频道)Bot$/, '连接'],
+  [/^#QQ(?:群|Bot|频道)账号$/i, 'QQBot'],
+  [/^#kook(?:设置.*|(?:开启|关闭|禁用)(?:卡片|按钮)发送|(?:开启|启用|关闭|禁用)自动连接|\d*[上下]线|(?:状态)?列表)$/i, 'KOOK'],
+  [/^#dc(?:设置.*|(?:开启|关闭|禁用)按钮发送|(?:开启|启用|关闭|禁用)自动连接|\d*[上下]线|(?:状态)?列表)$/i, 'Discord'],
+  [/^#(?:Lain|铃音)(?:强制)?更新(?:日志)?$/i, '管理'],
+  [/^#(?:(?:设置|(?:强制)?(?:删除|取消))主人.*|(?:禁用|启用|恢复)主人)$/, '管理']
 ]
+
+function platform (prefix, privateChat) {
+  const toggle = feature => ['开启', '关闭'].map(op => fill(op + feature, `#${prefix}${op}${feature}`))
+  return [
+    privateChat ? [{ label: '状态列表', data: `#${prefix}状态列表`, send: true },
+      fill('按序号上线', `#${prefix}序号上线`), fill('按序号下线', `#${prefix}序号下线`)] : [],
+    toggle('自动连接'), toggle('按钮发送'), prefix === 'kook' ? toggle('卡片发送') : []
+  ]
+}
+
+function rows (key, e) {
+  const privateChat = e.isPrivate && !e.isGroup && !e.group_id && !e.guild_id
+  const current = e.adapter === 'QQBot' && /^\d+$/.test(e.self_id)
+  // 指定账号的结果页不能把下一次修改悄悄切回当前机器人。
+  const explicit = e.msg.match(/^#QQ(?:群|Bot|频道)(?:小按钮|(?:设置)?(?:MD|markdown)|设置(?:前缀|QQ图床|防倒卖(?:群号)?))\s*(\d+)\s*[:：]/i)?.[1]
+  const target = explicit ? `${explicit}:` : current ? '' : 'AppID:'
+  const options = (cmd, values) => values.map(value => fill(value, `#QQBot${cmd} ${target}${value}`))
+  const accounts = privateChat ? [account] : []
+  switch (key) {
+    case '全局': return [
+      [panel, go('控制台')],
+      [fill('IP / 域名', '#铃音设置IP '), fill('端口', '#铃音设置端口 ')],
+      [fill('服务 URL', '#铃音设置url '), fill('过期秒数', '#铃音设置文件过期时间 ')]
+    ]
+    case '控制台': return [
+      [panel, go('全局')],
+      [fill('开启', '#铃音设置标准输入开启'), fill('关闭', '#铃音设置标准输入关闭'), fill('昵称', '#铃音设置标准输入名称 ')]
+    ]
+    case 'QQBot': return [
+      [...accounts, go('连接')], [go('MD'), go('小按钮'), go('其他设置')],
+      current && globalThis.lain?.DAU?.[e.self_id] ? [fill('今日统计', '#QQBotDAU'), fill('月度图表', '#QQBotDAUpro')] : []
+    ]
+    case '连接': return [accounts, [fill('重连离线', '#Lain重连QQBot'), fill('强制重连', '#Lain强制重连QQBot')]]
+    case 'MD': return [
+      options('MD', ['auto', 'raw']), options('MD', ['template', 'legacy']),
+      [fill('模板ID', `#QQBot设置MD ${target}`), go('数字模式'), ...accounts]
+    ]
+    case '数字模式': return [options('MD', ['0', '1', '2']), options('MD', ['3', '4']), accounts]
+    case '小按钮': return [options('小按钮', ['开', '关', '默认']), [...accounts, go('MD')]]
+    case '其他设置': return [
+      [fill('开启前缀', `#QQBot设置前缀 ${target}开启`), fill('关闭前缀', `#QQBot设置前缀 ${target}关闭`)],
+      privateChat ? ['QQ图床', '防倒卖', '防倒卖群号'].map(name => fill(name, `#QQBot设置${name} ${target}`)) : []
+    ]
+    case 'KOOK': return platform('kook', privateChat)
+    case 'Discord': return platform('dc', privateChat)
+    case '三叶草': return [[fill('查看版本', '#三叶草版本'), fill('安装包', '#三叶草测试安装包')]]
+    case '微信': return [
+      ...['PC微信', '微信'].map(name => [fill(`${name}昵称`, `#铃音设置${name}名称 `), fill(`${name}好友`, `#铃音设置${name}好友开启`)]),
+      privateChat ? [fill('登录', '#微信登录'), fill('查看账号', '#微信账号')] : []
+    ]
+    case '管理': return [
+      [version, { label: '更新日志', data: '#铃音更新日志', send: true }],
+      [fill('更新插件', '#铃音更新'), fill('设置主人', '#设置主人')]
+    ]
+  }
+}
+
+// 普通指令默认公开，指定用户等权限由各按钮显式声明。
+function keyboard (lines) {
+  return Bot.Button(lines.filter(line => line.length))
+}
+
 export default class Button {
   constructor () {
     this.plugin = {
-      name: 'Lain-plugin',
-      dsc: '铃音插件',
-      priority: 99,
+      name: 'Lain-plugin', dsc: '铃音插件', priority: 99,
       rule: [
-        {
-          reg: '^#?(id|ID)',
-          fnc: 'Id'
-        },
-        {
-          reg: /^#(Lain|铃音)帮助$/i,
-          fnc: 'menu',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)控制台帮助$/i,
-          fnc: 'stdin',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)设置标准输入.*/i,
-          fnc: 'stdin',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)三叶草帮助$/i,
-          fnc: 'shamrock',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)设置三叶草.*/i,
-          fnc: 'shamrock',
-          permission: 'master'
-        },
-        {
-          reg: /^#(shamrock|三叶草)(发布|测试)?(版本|更新日志|安装包|apk|APK)$/gi,
-          fnc: 'shamrock',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)微信帮助$/i,
-          fnc: 'wechat',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)设置(PC)?微信.*/i,
-          fnc: 'wechat',
-          permission: 'master'
-        },
-        {
-          reg: /^#微信(登(录|陆)|账号|删除.*)$/,
-          fnc: 'wechat',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)QQBot帮助$/i,
-          fnc: 'qqbot',
-          permission: 'master'
-        },
-        {
-          reg: /^#QQ(群|Bot|频道).*/i,
-          fnc: 'qqbot',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)全局帮助$/i,
-          fnc: 'bot',
-          permission: 'master'
-        },
-        {
-          reg: /^#(Lain|铃音)设置.*/i,
-          fnc: 'bot',
-          permission: 'master'
-        }
+        { reg: /^#(?:我的|当前)?(?:id|信息)$/i, fnc: 'Id' },
+        { reg: /^#(?:Lain|铃音)(?:帮助|版本)$/i, fnc: 'menu' },
+        { reg: /^#QQBotDAU(?:pro)?\s*\d*$/i, fnc: 'stats' },
+        { reg: categoryRule, fnc: 'page', permission: 'master' },
+        ...results.map(([reg]) => ({ reg, fnc: 'page', permission: 'master' }))
       ]
     }
   }
 
   Id (e) {
-    const button = [
-      { label: '群聊ID', data: `${e.group_id}`, reply: true },
-      { label: '用户ID', data: `${e.user_id}`, reply: true }
-    ]
-    return Bot.Button(button)
+    if (!e.user_id) return false
+    const ids = [['群聊', e.isPrivate ? null : e.group_id], ['用户', e.user_id], ['频道', e.guild_id], ['子频道', e.channel_id]]
+      .filter(([, value]) => value).map(([name, value]) => ({ ...fill(`${name}ID`, String(value)), reply: true, list: [e.user_id] }))
+    return keyboard([ids, [home, version]])
   }
 
   menu (e) {
-    const button = [
-      list,
-      [
-        { label: '全局', data: '#铃音全局帮助' },
-        { label: '控制台', data: '#铃音控制台帮助' },
-        { label: '三叶草', data: '#铃音三叶草帮助' }
-      ],
-      [
-        { label: '微信', data: '#铃音微信帮助' },
-        { label: 'QQBot', data: '#铃音QQBot帮助' }
-      ],
-      [
-        { label: '铃音更新', data: '#铃音更新' },
-        { label: '更新日志', data: '#铃音更新日志' },
-        { label: '铃音重连QQBot', data: '#铃音重连QQBot' }
-      ]
-    ]
-    return Bot.Button(button)
+    const lines = [[id, /版本$/.test(e.msg) ? home : version]]
+    if (e.isMaster) lines.push([go('全局'), go('控制台'), go('管理')], [go('QQBot'), go('KOOK'), go('Discord')], [go('三叶草'), go('微信')])
+    return keyboard(lines)
   }
 
-  bot () {
-    const button = [
-      list,
-      [
-        { label: 'IP', data: '#铃音设置IP192.168.0.1 (临时文件服务器IP，与 url 二选一，可填域名：127.0.0.1 或 www.lain.com)' },
-        { label: '端口', data: '#铃音设置端口2955 (2955是你的HTTP端口,ComWeChat、Shamrock、QQBot临时文件使用)' },
-        { label: 'url', data: '#铃音设置urlhttp://192.168.0.1:2956 (临时文件服务器访问url，无特殊需要请不要填写此项，QQBot使用。端口转发、域名等使用：http://www.lain.com 或 http://192.168.0.1:2956，使用前请自行配置转发)' },
-        { label: '过期时间', data: '#铃音设置文件过期时间30 (临时文件服务器过期时间，单位:秒)' }
-      ]
-    ]
-    return Bot.Button(button)
+  stats (e) {
+    return keyboard([[home, ...(e.isMaster ? [go('QQBot')] : [])]])
   }
 
-  stdin () {
-    const button = [
-      list,
-      [
-        { label: '开关', data: '#铃音设置标准输入开启 (是否在椰奶状态显示标准输入)' },
-        { label: '昵称', data: '#铃音设置标准输入名称铃音 (铃音是你的标准输入在椰奶状态的昵称)' },
-        { label: '铃音更新', data: '#铃音更新' },
-        { label: '更新日志', data: '#铃音更新日志' }
-      ]
-    ]
-    return Bot.Button(button)
-  }
-
-  shamrock () {
-    const button = [
-      list,
-      [
-        { label: 'GithubKey', data: '#铃音设置三叶草gitghp_xxxxx (ghp_xxxxx是你的Github personal access token, 用于查看和下载shamrock版本信息)' },
-        { label: '安装包', data: '#三叶草测试安装包' },
-        { label: '查看版本', data: '#三叶草版本' }
-      ]
-    ]
-    return Bot.Button(button)
-  }
-
-  wechat () {
-    const button = [
-      list,
-      [
-        { label: 'PC微信:昵称', data: '#铃音设置PC微信名称铃音 (铃音是你的ComWechat在椰奶状态的昵称)' },
-        { label: 'PC微信:好友', data: '#铃音设置PC微信好友开启' }
-      ],
-      [
-        { label: '网页微信:昵称', data: '#铃音设置微信名称铃音 (铃音是你的网页微信在椰奶状态的昵称)' },
-        { label: '网页微信:好友', data: '#铃音设置PC微信好友开启' }
-      ],
-      [
-        { label: '网页微信:登录', data: '#微信登录' },
-        { label: '网页微信:退出', data: '#微信删除' }
-      ],
-      [
-        { label: '网页微信:查看账号', data: '#微信账号' }
-      ]
-    ]
-    return Bot.Button(button)
-  }
-
-  qqbot () {
-    const button = [
-      list,
-      [
-        { label: '仅群:连接', data: '#QQ群设置0(0或1表示沙盒模式开关，即使上线前也建议关闭此项):0(0-公域 1-私域，机器人类型在QQ开放平台的沙箱配置中有一次设置机会):机器人ID(在QQ开放平台(q.qq.com)的开发设置中查看):机器人令牌:机器人密钥(需要机器人创建者通过重置获取)' },
-        { label: '频道:连接', data: '#QQ频道设置0(0或1表示沙盒模式开关，即使上线前也建议关闭此项):0(0-公域 1-私域，机器人类型在QQ开放平台的沙箱配置中有一次设置机会):机器人ID(在QQ开放平台(q.qq.com)的开发设置中查看):机器人令牌:机器人密钥(需要机器人创建者通过重置获取)' },
-        { label: '全域:连接', data: '#QQBot设置0(0或1表示沙盒模式开关，即使上线前也建议关闭此项):0(0-公域 1-私域，机器人类型在QQ开放平台的沙箱配置中有一次设置机会):机器人ID(在QQ开放平台(q.qq.com)的开发设置中查看):机器人令牌:机器人密钥(需要机器人创建者通过重置获取)' }
-      ],
-      [
-        { label: '前缀转换', data: '#QQBot设置前缀开启' },
-        { label: 'QQ图床', data: '#QQBot设置图床12345 (12345是连接在同一机器人的野生机器人的qq号)' },
-        { label: '查看连接', data: '#QQBot账号' }
-      ],
-      [
-        { label: 'MD模式', data: '#QQBotMD1 (0-关闭 1-全局 2-正则模式(仅对有相应按钮的指令启用MD消息) 3-按钮模式(响应内容时发送普通消息，对有相应按钮的指令额外发送一条内容为空的MD消息以显示按钮))' },
-        { label: '模板ID', data: '#QQBot设置MD 机器人ID:模板ID(模板ID在QQ开放平台(q.qq.com)的高阶能力中查看)' }
-      ]
-    ]
-    return Bot.Button(button)
+  page (e) {
+    // QQBot 直接调用方法，不依赖规则元数据鉴权。
+    if (!e.isMaster) return false
+    const key = category(e.msg) || results.find(([reg]) => reg.test(e.msg))?.[1]
+    if (!key) return false
+    const nav = [home]
+    if (parent[key]) nav.unshift(go(parent[key], `返回${parent[key]}`))
+    if (!categoryRule.test(e.msg)) nav.unshift(go(key, `${key}帮助`))
+    return keyboard([...rows(key, e), nav])
   }
 }

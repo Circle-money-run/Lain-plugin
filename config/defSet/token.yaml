@@ -1,5 +1,6 @@
 # 此文件为模板。启动后请编辑 plugins/Lain-plugin/config/config/token.yaml。
 # default 仅供参考。把账号写在文件末尾的 token 下，示例见 docs/QQBot.md。
+smallbtn: false                           # 群聊和单聊小按钮全局默认值，与 token 同级
 default:
   "default":
     model: 0                              # 0 群聊、单聊和频道，1 频道和频道私信，2 群聊和单聊，3 停用
@@ -13,6 +14,7 @@ default:
     newapi: false                         # 使用新版 OpenAPI 域名 api.bot.qq.com
     intents: []                           # WebSocket 额外订阅，Webhook 事件在平台勾选
     maxRetry: 10                          # 重连次数
+    # smallbtn: true                      # 账号覆盖，false 强制关闭，删除后跟随全局
     markdown:                             # QQBot高阶能力
       # mode: auto                        # auto/raw/template/legacy；未设置沿用数字 type
       # guild: false                      # 有频道原生权限才开启
