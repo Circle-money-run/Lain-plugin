@@ -1,5 +1,5 @@
 import { invalidate, isMedia, markdownImage } from './media.js'
-import { sceneButtons } from './buttons.js'
+import { isButton, menuRows, sceneButtons, selectMenu } from './buttons.js'
 import { buildMarkdown, deliver, explicitMarkdown, modeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
@@ -554,15 +554,19 @@ export default class adapterQQBot {
   /** raw 是 SDK 段，不是 Markdown 模式。普通段按连续区间沿用原编排。 */
   async getQQBot(data, e) {
     const selected = modeFor(e.bot.config.markdown || {}, data, e)
+    const priority = e.bot.config.button?.priority
+    const scene = e.group_id ? 'group' : 'private'
+    let pending
+    const rules = () => (pending ??= this.button(e))
     const items = common.array(data).filter(item => ordinaryTypes.has(item?.type) || ['reply', 'raw'].includes(item?.type))
     if (!items.some(item => item.type === 'raw')) {
-      return checkedPlan(await this.planOrdinary(items, e, selected))
+      return checkedPlan(await this.planOrdinary(items, e, selected, rules))
     }
     const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [] }
     let ordinary = []
     const flush = async () => {
       if (!ordinary.length) return
-      const part = await this.planOrdinary(ordinary, e, selected)
+      const part = await this.planOrdinary(ordinary, e, selected, rules)
       ordinary = []
       if (part.invalidate) plan.invalidate = part.invalidate
       for (const [index, piece] of part.Pieces.entries()) {
@@ -581,7 +585,21 @@ export default class adapterQQBot {
       }
       const native = [item.data].flat()
       while (['button', 'keyboard'].includes(items[n + 1]?.type)) native.push(items[++n])
-      const pieces = nativePieces(native, plan, e.group_id ? 'group' : 'private')
+      // 原始媒体不触发自动菜单；只有显式键盘参与优先级选择。
+      const payload = []
+      for (let j = 0; j < native.length; j++) {
+        const part = native[j]
+        if (!isButton(part)) {
+          payload.push(part)
+          continue
+        }
+        const group = [part]
+        if (part.type === 'button') {
+          while (native[j + 1]?.type === 'button') group.push(native[++j])
+        }
+        payload.push(...await selectMenu(priority, group, rules, scene))
+      }
+      const pieces = nativePieces(payload, plan, scene)
       if (!pieces.length) continue
       await flush()
       plan.Pieces.push(...pieces)
@@ -590,7 +608,9 @@ export default class adapterQQBot {
     return checkedPlan(plan)
   }
 
-  async planOrdinary(data, e, selected) {
+  async planOrdinary(data, e, selected, rules) {
+    const priority = e.bot.config.button?.priority
+    const scene = e.group_id ? 'group' : 'private'
     const config = e.bot.config.markdown || {}
     if (data.some(i => i.type === 'image' && isMedia(i.url || i.file))) {
       if (selected === 'legacy') throw new Error('qqbot-media:// 需要 Markdown 模式')
@@ -601,11 +621,11 @@ export default class adapterQQBot {
       if (data.some(i => i.type === 'text')) common.MsgTotal(this.id, 'QQBot').catch(() => {})
       if (data.some(i => i.type === 'image')) common.MsgTotal(this.id, 'QQBot', 'image').catch(() => {})
       return buildMarkdown(data, {
-        config, mode: selected, scene: e.group_id ? 'group' : 'private',
+        config, mode: selected, scene, priority, rules,
         hook: Bot.QQBotMarkdown && ((content, scene) => Bot.QQBotMarkdown(e, content, scene)),
         resolve: id => this.resolveId(id, e, 'user'), format: Bot.FormatFile,
         image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e)),
-        invalidate: url => invalidate(this.sdk, url), rules: () => this.button(e),
+        invalidate: url => invalidate(this.sdk, url),
         other: async i => {
           if (i.type === 'record') return this.getAudio(i.file)
           if (['file', 'audio', 'video'].includes(i.type)) return { ...i, file: await Bot.FormatFile(i.url || i.file) }
@@ -614,7 +634,7 @@ export default class adapterQQBot {
       })
     }
     let reply
-    const button = []
+    const native = []
     const text = []
     const image = []
     const message = []
@@ -626,6 +646,8 @@ export default class adapterQQBot {
       content.push(str)
     }
     const mode = selected === 'legacy' ? 0 : Number(config.type) || 0
+    const useLinkButtons = [1, 4].includes(mode) && !['off', 'customOnly'].includes(priority) && !data.some(i => i.type === 'keyboard')
+    const links = []
     const addImage = async (file) => {
       if (!mode) {
         image.push({ type: 'image', file: await Bot.FormatFile(file) })
@@ -644,9 +666,9 @@ export default class adapterQQBot {
         case 'forward': {
           const value = String(i.text ?? i.label ?? '').replaceAll('@everyone', 'everyone').trim()
           if (!value) break
-          if ([1, 4].includes(mode)) {
+          if (useLinkButtons) {
             for (const part of this.HandleURL(value)) {
-              part.type === 'button' ? button.push(part) : addText(part.text || '')
+              part.type === 'button' ? links.push(part) : addText(part.text || '')
             }
           } else {
             for (const part of await Bot.HandleURL(value)) {
@@ -683,8 +705,9 @@ export default class adapterQQBot {
         case 'reply':
           reply = i
           break
+        case 'keyboard':
         case 'button':
-          button.push(i)
+          native.push(i)
           break
         case 'markdown':
           message.push(explicitMarkdown(i))
@@ -707,98 +730,79 @@ export default class adapterQQBot {
       if (fallback.length) normalMsg = [fallback, ...image.slice(1)]
     }
 
+    let matched = false
+    const button = await selectMenu(priority, native, async () => {
+      if (!native.length && !message.some(i => i.type === 'markdown') && !(mode && normalMsg.length)) return []
+      const rows = await rules()
+      matched = !!rows?.length
+      return rows
+    }, scene)
+    // URL 占位符必须有对应链接；模板键盘不能追加行时恢复链接文字。
+    if (links.length && button[0]?.type === 'keyboard') {
+      for (const list of [text, content]) {
+        const urls = links.flatMap(row => row.buttons.map(b => b.action.data))
+        for (const [index, value] of list.entries()) list[index] = value.replaceAll('[链接(请点击按钮查看)]', match => urls.shift() ?? match)
+      }
+      normalMsg[0][0].text = text.join('')
+    } else if (links.length) {
+      const rows = await selectMenu('merge', [...button, ...links], () => [], scene)
+      button.splice(0, button.length, ...rows)
+    }
+    const plain = () => {
+      if (text.length) message.push({ type: 'text', text: text.join('') })
+      if (image.length) message.push(image.shift())
+      if (image.length) Pieces.push(...image)
+    }
     switch (mode) {
-      /** 关闭 */
       case 0:
       default:
-        if (text.length) message.push({ type: 'text', text: text.join('') })
-        if (image.length) message.push(image.shift())
-        if (image.length) Pieces.push(...image)
+        plain()
         break
-      /** 全局，不发送原消息 */
       case 1:
-        /** 返回数组，无需处理，直接发送即可 */
-        if (image.length) {
-          Pieces.push([...(await this.markdown(e, text.length ? [{ type: 'text', text: text.join('\n') }, image.shift()] : [image.shift()])), ...button])
-          if (image.length) for (const img of image) Pieces.push([...(await this.markdown(e, [img])), ...button])
-          button.length = 0
-        } else if (text.length) {
-          Pieces.push([...(await this.markdown(e, [{ type: 'text', text: text.join('\n') }])), ...button])
-          button.length = 0
-        }
-        break
-      /** 正则模式，遍历插件，按需替换发送 */
       case 2:
-        try {
-          /** 先走一遍按钮正则，匹配到按钮则修改为markdown */
-          const button = await this.button(e)
-          if (button && button?.length) {
-            /** 返回数组，拆出来和按钮合并 */
-            if (image.length) {
-              Pieces.push([...await this.markdown(e, text.length ? [{ type: 'text', text: text.join('\n') }, image.shift()] : [image.shift()], false), ...button])
-              if (image.length) for (const img of image) Pieces.push([...await this.markdown(e, [img], false), ...button])
-            } else if (text.length) {
-              Pieces.push([...await this.markdown(e, [{ type: 'text', text: text.join('\n') }], false), ...button])
-            }
-          } else {
-            /** 返回数组，无需处理，直接发送即可 */
-            if (text.length) message.push({ type: 'text', text: text.join('') })
-            if (image.length) message.push(image.shift())
-            if (image.length) Pieces.push(...image)
-          }
-        } catch (error) {
-          logger.error(error)
+        if (mode === 2 && !matched) {
+          plain()
+          break
         }
+        for (const [index, part] of normalMsg.entries()) {
+          const body = [part].flat().map(i => i.type === 'text' ? { ...i, text: text.join('\n') } : i)
+          Pieces.push([...await this.markdown(e, body), ...(index === normalMsg.length - 1 ? button : [])])
+        }
+        if (normalMsg.length) button.length = 0
         break
-      /** 原样发送并遍历插件，自动补发一条按钮模板消息 */
       case 3:
-        if (text.length) message.push({ type: 'text', text: text.join('') })
-        if (image.length) message.push(image.shift())
-        if (image.length) Pieces.push(...image)
-        /** 按钮模板 */
-        try {
-          const button = await this.button(e)
-          if (button && button?.length) {
-            const markdown = [
-              {
-                type: 'markdown',
-                custom_template_id: e.bot.config.markdown.id,
-                params: [{ key: e.bot.config.markdown.text || 'text_start', values: ['\u200B'] }]
-              },
-              ...button
-            ]
-            Pieces.push(markdown)
-          }
-        } catch (error) {
-          logger.error(error)
+        plain()
+        if (matched && button.length && normalMsg.length) {
+          Pieces.push([...await this.markdown(e, [{ type: 'text', text: '\u200B' }]), ...button])
+          button.length = 0
         }
         break
       case 4:
         try {
           if (Bot.ContentToMarkdown && content.length) {
-            Pieces.push(...await Bot.ContentToMarkdown(e, content, button))
-            button.length = 0
-          } else if (Bot.Markdown) {
-            /** 返回数组，无需处理，直接发送即可 */
-            if (image.length && text.length) {
-              Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }, ...image], button))
-              button.length = 0
-            } else if (image.length) {
-              Pieces.push(...await Bot.Markdown(e, image, button))
-              button.length = 0
-            } else if (text.length) {
-              Pieces.push(...await Bot.Markdown(e, [{ type: 'text', text: text.join('\n') }], button))
-              button.length = 0
-            }
+            Pieces.push(...await Bot.ContentToMarkdown(e, content, [...button]))
+          } else if (Bot.Markdown && normalMsg.length) {
+            const body = text.length ? [{ type: 'text', text: text.join('\n') }, ...image] : image
+            Pieces.push(...await Bot.Markdown(e, body, [...button]))
           }
         } catch {
           lain.warn(this.id, '自定义 Markdown 转换失败，改用普通消息')
         }
-        if (!Pieces.length && normalMsg.length) return { Pieces: [...message.map(i => [i]), ...normalMsg], reply }
+        if (!Pieces.length) plain()
+        else {
+          // 转换器可能忽略按钮或在每一片上重复附加。
+          const bodies = Pieces.map(p => [p].flat().filter(i => !isButton(i))).filter(p => p.length)
+          Pieces.length = 0
+          Pieces.push(...bodies)
+          if (Pieces.length) Pieces.at(-1).push(...button.splice(0))
+          else plain()
+        }
         break
     }
 
-    if (button.length) message.push(...button)
+    // 手工 keyboard 会在 SDK 内切换 msg_type，不能覆盖普通媒体。
+    if (button[0]?.type === 'keyboard' && message.length && !message.some(i => i.type === 'markdown')) Pieces.push(button)
+    else message.push(...button)
     const parts = []
     let part = []
     let hasMedia = false
@@ -930,8 +934,8 @@ export default class adapterQQBot {
   }
 
   /** 转换为全局md */
-  async markdown(e, data, Button = true) {
-    let markdown = {
+  async markdown(e, data) {
+    const markdown = {
       type: 'markdown',
       custom_template_id: e.bot.config.markdown.id,
       params: []
@@ -950,34 +954,25 @@ export default class adapterQQBot {
           break
       }
     }
-    markdown = [markdown]
-    /** 按钮 */
-    if (Button) {
-      const button = await this.button(e)
-      if (button && button?.length) markdown.push(...button)
-    }
-    return markdown
+    return [markdown]
   }
 
-  /** 按钮添加 */
   async button(e) {
-    try {
-      for (let p of Button) {
-        for (let v of p.plugin.rule) {
-          const regExp = new RegExp(v.reg)
-          if (regExp.test(e.msg)) {
-            p.e = e
-            const button = await p[v.fnc](e)
-            /** 无返回不添加 */
-            if (button) return [...(Array.isArray(button) ? button : [button])]
-          }
+    for (const p of [...Button]) {
+      if (!Array.isArray(p?.plugin?.rule)) continue
+      for (const v of p.plugin.rule) {
+        try {
+          if (v?.permission === 'master' && !e.isMaster) continue
+          if (!v?.reg || typeof p[v.fnc] !== 'function' || !new RegExp(v.reg).test(e.msg)) continue
+          p.e = e
+          const rows = menuRows(await p[v.fnc](e))
+          if (rows.length) return rows
+        } catch (error) {
+          globalThis.logger?.error?.('[Lain-plugin] 按钮规则执行失败', error)
         }
       }
-      return false
-    } catch (error) {
-      common.error('Lain-plugin', error)
-      return false
     }
+    return false
   }
 
   async resolveId(id, event, type) {

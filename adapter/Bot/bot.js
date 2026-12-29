@@ -1,4 +1,4 @@
-import { buttons } from '../QQBot/buttons.js'
+import { buttons, installButton } from '../QQBot/buttons.js'
 import sizeOf from 'image-size'
 import QrCode from 'qrcode'
 import get_urls from 'get-urls'
@@ -403,8 +403,8 @@ Bot.getUrls = function (url, exclude = []) {
  * @returns {Array} button - 返回包含按钮信息的数组。
  */
 Bot.Button = buttons
+installButton(globalThis.segment)
 if (globalThis.segment && Object.isExtensible(segment)) {
-  segment.button ??= buttons
   segment.markdown ??= data => typeof data === 'string' ? { type: 'markdown', content: data } : { ...data, type: 'markdown' }
   segment.keyboard ??= data => ({ ...data, type: 'keyboard' })
   segment.qqbotcmd ??= (label, input, enter = false, reply = false) => ({ type: 'qqbot-cmd', label, input, enter, reply })

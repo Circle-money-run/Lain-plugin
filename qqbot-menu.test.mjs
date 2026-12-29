@@ -1,3 +1,4 @@
+import * as buttonPolicy from './adapter/QQBot/buttons.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -155,7 +156,7 @@ test('实际 QQBot 分发与原生 Markdown：inlineButtons 仅转换公开指�
     .replace(/^(?:import .*|export \{.*\})$/gm, '').replace('export default class', 'class')
   const common = { info () {}, array: data => [data].flat(), MsgTotal: async () => {}, error: (_, err) => { throw err } }
   const Adapter = runInNewContext(`${source}\nadapterQQBot`, {
-    Bot, common, lain: {}, Button: [module], sceneButtons, ...markdown
+    Bot, common, lain: {}, Button: [module], ...buttonPolicy, ...markdown
   })
   const config = { appid: '123', markdown: { mode: 'raw', inlineButtons: false } }
   const client = new Adapter({ config })

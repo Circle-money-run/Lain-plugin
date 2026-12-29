@@ -1,10 +1,11 @@
+import * as buttonPolicy from './adapter/QQBot/buttons.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import '@windtrace/qq-group-bot'
 import api from '@windtrace/qq-group-bot/lib/api/message.js'
-import { buttons, sceneButtons } from './adapter/QQBot/buttons.js'
+import { buttons } from './adapter/QQBot/buttons.js'
 import * as markdown from './adapter/QQBot/markdown.js'
 
 // Use real adapter methods and SDK Sender, without booting Yunzai or opening a socket.
@@ -19,7 +20,7 @@ function fixture (mode = 'raw') {
   const Cfg = runInNewContext(cfg, { Bot })
   Cfg.getConfig = name => { assert.equal(name, 'token'); return global }
   const common = { info: () => {}, array: data => [data].flat(), MsgTotal: async () => {} }
-  const Adapter = runInNewContext(`${adapter}\nadapterQQBot`, { Bot, Cfg, common, lain: {}, Button: [], sceneButtons, ...markdown })
+  const Adapter = runInNewContext(`${adapter}\nadapterQQBot`, { Bot, Cfg, common, lain: {}, Button: [], ...buttonPolicy, ...markdown })
   const sent = []
   const sdk = { ...api, config, request: { post (url, body) {
     sent.push({ url, ...JSON.parse(JSON.stringify(body)) })
@@ -102,4 +103,18 @@ test('auto retries a rejected raw message with the same one-shot size and templa
   await client.sendReplyMsg(e, message)
   assert.equal(sent[1].markdown.custom_template_id, 'md-id')
   assert.deepEqual(sent.map(p => p.keyboard.content.style?.font_size), ['small', 'small', undefined])
+})
+
+test('账号按钮热更新：关闭后保留正文，删除配置恢复规则优先', async () => {
+  const { global, client, e, sent, Cfg } = fixture()
+  client.button = async () => buttons([{ text: 'rule' }])
+  global.token[123].button = { priority: 'off' }
+  Cfg.change_token()
+  await client.sendReplyMsg(e, message)
+  assert.equal(sent[0].markdown.content, 'hi')
+  assert.equal(sent[0].keyboard, undefined)
+  delete global.token[123].button
+  Cfg.change_token()
+  await client.sendReplyMsg(e, message)
+  assert.equal(sent[1].keyboard.content.rows[0].buttons[0].action.data, 'rule')
 })

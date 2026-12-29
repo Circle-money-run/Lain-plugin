@@ -1,3 +1,4 @@
+import { compareRules } from './buttons.js'
 import fs from 'fs'
 import moment from 'moment'
 import chokidar from 'chokidar'
@@ -18,7 +19,7 @@ class Button {
       Plugin.plugin._path = filePath
       this.botModules.push(Plugin)
       /** 排序 */
-      this.botModules.sort((a, b) => a.plugin.priority - b.plugin.priority)
+      this.botModules.sort(compareRules)
       logger.debug(`按钮模块 ${filePath} 已加载。`)
     } catch (error) {
       logger.error(`导入按钮模块 ${filePath} 时出错：${error.message}`)
@@ -29,8 +30,6 @@ class Button {
   unloadModule (filePath) {
     const index = this.botModules.findIndex(module => module.plugin._path === filePath)
     if (index !== -1) this.botModules.splice(index, 1)
-    /** 排序 */
-    this.botModules.sort((a, b) => a.plugin.priority - b.plugin.priority)
   }
 
   /**

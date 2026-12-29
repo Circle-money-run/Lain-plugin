@@ -112,6 +112,7 @@ export default class QQSDK {
       model,
       mode: config.mode || 'websocket',
       other: { Prefix: true, ...config.other },
+      button: { priority: 'custom', ...config.button },
       markdown: { type: 0, ...config.markdown },
       removeAt: true,
       maxRetry: config.maxRetry ?? 10,
