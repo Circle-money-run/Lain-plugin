@@ -44,7 +44,6 @@ pnpm add @icqqjs/icqq
 ```yaml
 autoConnect: true
 parallel_load: false
-captcha_url: https://captcha.521002.xyz
 sign_api_addr: "https://sign.example.com/?key=YOUR_KEY"
 
 bot: {}
@@ -111,7 +110,7 @@ accounts:
 | `#ICQQ上线 [QQ号或序号]` / `#ICQQ下线 [QQ号或序号]` | 主人 | 上线或下线全部或指定账号 |
 | `#ICQQ签名 <地址>` | 主人私聊 | 设置全局签名地址（留空清除，发送 `#ICQQ强制重连` 或重启生效） |
 | `#ICQQ白名单` / `#ICQQ更新白名单` / `#ICQQ刷新白名单` | 主人 | 从各在线账号签名地址拉取全量 `cmd_whitelist` 并立即更新 `bot.signCmd` |
-| `#ICQQ验证 <QQ号> 继续登录` | 主人 | 完成设备锁链接验证后提交继续登录指令 |
+| `#ICQQ验证 <QQ号> <内容>` | 主人 | 提交登录验证指令（如设备锁 `继续登录` / `短信` / `<短信验证码>`，或非 NT 滑块 `网页反代` / `网页` / `请求码` / `<ticket>`） |
 | `#ICQQ[序号或QQ号]开启/关闭/默认自动连接` | 主人 | 省略目标修改全局；指定序号或 QQ 号覆盖单账号或恢复跟随全局 |
 
 全局参数、重连策略与单账号设备/协议/自动连接开关也可在锅巴面板的 **独立 ICQQ** 分组中调整（不回显密码）。
