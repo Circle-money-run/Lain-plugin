@@ -31,6 +31,61 @@ function buttonSource(source, config) {
   return { ...source, smallbtn }
 }
 
+const mediaTypes = new Set(['image', 'audio', 'video', 'file'])
+const textTypes = new Set(['text', 'at', 'face', 'link'])
+const richTypes = new Set(['markdown', 'ark', 'card'])
+const ordinaryTypes = new Set([...mediaTypes, ...textTypes, ...richTypes, 'button', 'keyboard', 'record', 'forward', 'qqbot-cmd', 'buble', 'action_button'])
+
+function checkedPlan(plan) {
+  if (!plan.Pieces.length) throw new Error('QQBot 消息为空或没有支持的消息段')
+  return plan
+}
+
+// Sender 的 media 和 msg_type 是单值；不能让后一段覆盖前面的媒体。
+function nativePieces(items, plan, scene) {
+  const pieces = []
+  let piece = [], kind
+  const flush = () => {
+    if (kind) pieces.push(piece)
+    piece = []
+    kind = undefined
+  }
+  for (let item of items) {
+    if (typeof item === 'string') item = { type: 'text', text: item }
+    const type = item?.type
+    if (type === 'reply') {
+      if (item.id || item.event_id) plan.reply = item
+      continue
+    }
+    if (mediaTypes.has(type)) {
+      const file = item.file || item.url
+      if (!(typeof file === 'string' || Buffer.isBuffer(file)) || !file.length) continue
+      if (kind && kind !== 'text') flush()
+      kind = 'media'
+      piece.push({ ...item, file })
+    } else if (textTypes.has(type)) {
+      if (type === 'text' && (typeof item.text !== 'string' || !item.text)) continue
+      if (kind && kind !== 'text') flush()
+      kind = 'text'
+      piece.push(item)
+    } else if (richTypes.has(type)) {
+      if (kind) flush()
+      kind = type
+      piece.push(item)
+    } else if (type === 'keyboard' || type === 'button') {
+      if (type === 'keyboard') {
+        if (kind && kind !== 'markdown') flush()
+        kind = 'keyboard'
+      }
+      piece.push(sceneButtons(item, scene))
+    } else if (type === 'action_button' || type === 'buble') {
+      piece.push(item)
+    }
+  }
+  flush()
+  return pieces
+}
+
 export default class adapterQQBot {
   /** 传入基本配置 */
   constructor(sdk) {
@@ -496,11 +551,47 @@ export default class adapterQQBot {
     })
   }
 
-  /** 转换message */
+  /** raw 是 SDK 段，不是 Markdown 模式。普通段按连续区间沿用原编排。 */
   async getQQBot(data, e) {
+    const selected = modeFor(e.bot.config.markdown || {}, data, e)
+    const items = common.array(data).filter(item => ordinaryTypes.has(item?.type) || ['reply', 'raw'].includes(item?.type))
+    if (!items.some(item => item.type === 'raw')) {
+      return checkedPlan(await this.planOrdinary(items, e, selected))
+    }
+    const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [] }
+    let ordinary = []
+    const flush = async () => {
+      if (!ordinary.length) return
+      const part = await this.planOrdinary(ordinary, e, selected)
+      ordinary = []
+      if (part.invalidate) plan.invalidate = part.invalidate
+      for (const [index, piece] of part.Pieces.entries()) {
+        const offset = plan.Pieces.push(piece) - 1
+        for (const key of ['fallbacks', 'templates', 'invalidations']) {
+          if (part[key]?.[index]) plan[key][offset] = part[key][index]
+        }
+      }
+    }
+    for (let n = 0; n < items.length; n++) {
+      const item = items[n]
+      if (item?.type === 'reply') { plan.reply = item; continue }
+      if (item?.type !== 'raw') {
+        ordinary.push(item)
+        continue
+      }
+      const native = [item.data].flat()
+      while (['button', 'keyboard'].includes(items[n + 1]?.type)) native.push(items[++n])
+      const pieces = nativePieces(native, plan, e.group_id ? 'group' : 'private')
+      if (!pieces.length) continue
+      await flush()
+      plan.Pieces.push(...pieces)
+    }
+    await flush()
+    return checkedPlan(plan)
+  }
+
+  async planOrdinary(data, e, selected) {
     const config = e.bot.config.markdown || {}
-    let selected = modeFor(config, data, e)
-    data = common.array(data)
     if (data.some(i => i.type === 'image' && isMedia(i.url || i.file))) {
       if (selected === 'legacy') throw new Error('qqbot-media:// 需要 Markdown 模式')
       selected ??= 'raw'
@@ -909,7 +1000,7 @@ export default class adapterQQBot {
 
   async sendActive(type, id, data, source) {
     const group = type === 'group'
-    const message = common.array(data)
+    const message = common.array(data).filter(Boolean)
     const event = {
       bot: Bot[this.id],
       group_id: group ? this.localId(id) : undefined,
