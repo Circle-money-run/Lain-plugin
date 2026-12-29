@@ -27,14 +27,18 @@ export class help extends plugin {
   }
 
   async version(e) {
-    e.reply(
-      await Render.render('help/version-info', {
+    let image
+    try {
+      image = await Render.render('help/version-info', {
         currentVersion: Version.version,
-        changelogs: Version.changelogs,
+        changelogs: Version.changelogs.slice(0, 2),
         name: 'Lain',
         elem: 'cryo'
       }, { e, scale: 1.2 })
-    )
+    } catch {
+      console.warn('[Lain] 版本图片渲染失败')
+    }
+    return e.reply(image || `Lain 当前版本 ${Version.version}，版本图片暂时无法生成。`)
   }
 
   async categoryHelp(e) {

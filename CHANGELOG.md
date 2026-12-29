@@ -1,4 +1,11 @@
-## 未发布
+## [1.8.0](https://github.com/Circle-money-run/Lain-plugin/releases/tag/v1.8.0) (2026-12-29)
+
+### 新功能与升级提示
+
+- QQBot 支持原生 Markdown、交互按钮、小按钮、分级帮助菜单和官方素材，修复账号私聊发送。
+- KOOK 改用原生 v3 API 和网关，支持多账号。Discord 支持正向代理、反向代理和断线重连。
+- KOOK 与 Discord 共用 `Account.yaml`。旧账号配置不会自动迁移，升级后请手动设置。
+- 修复 `#Lain版本` 遇到未发布日志时显示空白的问题，当前版本以插件 `package.json` 为准。
 
 ### QQBot 与 QQ 频道
 
