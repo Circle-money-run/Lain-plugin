@@ -76,6 +76,8 @@ token:
 3. 在开放平台为该机器人填入公网 HTTPS 地址，完成地址验证并选择要接收的事件，例如群聊 @ 消息和单聊消息。平台允许的公网端口为 80、443、8080、8443，示例使用 443。内网监听端口可以不同。详见[事件订阅与通知](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
 4. 实际发送一条测试消息。插件对事件进行 Ed25519 验签并检查时间戳，允许时差为五分钟。Webhook 模式不会再为这个账号建立 WebSocket 连接。
 
+Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回 HTTP 500。带相同事件 ID 的重复推送不会并发处理，失败不会写入成功去重缓存。这不保证平台重投，也不代表云崽业务插件已经执行完毕。
+
 ## 配置项
 
 所有路径以云崽根目录为起点。下表字段均相对于 `token` 下的单个账号。
@@ -339,14 +341,16 @@ if (e.adapter === 'QQBot' && e.message_type === 'private') {
 
 | 接口 | 参数与结果 |
 | --- | --- |
-| `group.getInfo()`、`group.getBotInfo()` | 返回群资料、机器人在群中的资料 |
+| `group.getInfo()`、`group.getBotInfo()` | 返回群资料、机器人在群中的资料。机器人角色会随查询和角色变更事件更新，并反映到 `group.is_admin`、`group.is_owner`；角色未知时两者为 `false` |
 | `group.getMemberMap()` | 返回以云崽用户 ID 为键的 `Map`，同时更新成员缓存 |
 | `group.pickMember(userId).getInfo()` | 返回单个成员的资料 |
-| `group.muteMember(users, seconds)`、`group.unmuteMember(users)` | 禁言默认 120 秒，传 0 解除。返回 SDK 操作结果 |
+| `group.muteMember(users, seconds)`、`group.unmuteMember(users)` | 默认禁言 120 秒，最长 30 天，一次最多 20 人。未禁言时新增，已禁言时更新到期时间，传 0 则解除 |
 | `group.kickMember(users, blacklist = false)` | 移出成员，可选择同时加入黑名单。返回成功与否 |
 | `group.getMemberBlackList()`、`group.changeMemberBlackList(op, users)` | 查询黑名单或用 `add`、`del` 增删成员。操作结果中检查 `fail_openids` |
-| `group.getMuteState()`、`group.getAnnouncements()` | 查询禁言状态、群公告 |
-| `group.getRequestList()` | 汇总分页的入群申请列表。查询失败也可能得到空列表 |
+| `group.getMuteState()` | 查询禁言状态 |
+| `group.getRequestList()`、`group.getAnnouncements()` | 分页汇总入群申请、群公告。任一页请求失败都会抛错，不返回部分结果 |
+| `e.bot.api.changeAutoApprove(strategyId, isEnable, expireAt, groupAction, remark)` | 修改自动审批策略。只传要修改的项，跳过的位置用 `undefined`；例如只停用策略时传入策略 ID 和 `'off'` |
+| `e.bot.api.changeWhitelistOfAutoApprove(strategyId, op, users)` | 用 `add` 或 `del` 操作策略白名单，传 QQ 号字符串数组，单次最多 10000 个 |
 | `e.approve(allow, reason = '', blacklist = false)` | 在 `request.group.add` 事件上审批当前申请，返回成功与否。拒绝时可传理由和是否加入黑名单 |
 
 ```js

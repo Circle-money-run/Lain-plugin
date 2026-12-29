@@ -92,6 +92,7 @@ export default class adapterQQBot {
     this.id = String(sdk.config.appid)
     this.sdk = sdk
     this.config = sdk.config
+    this.groupRoles = new Map()
   }
 
   async StartBot({ id, avatar, username }) {
@@ -190,6 +191,7 @@ export default class adapterQQBot {
   /** 群对象 */
   pickGroup(groupID) {
     const rawGroupId = this.openId(groupID)
+    const roles = this.groupRoles
     return {
       group_id: this.localId(groupID),
       getInfo: () => this.getGroupInfo(groupID),
@@ -199,8 +201,8 @@ export default class adapterQQBot {
       getMuteState: () => this.sdk.getGroupmuteState(rawGroupId),
       getMemberBlackList: () => this.sdk.getGroupMemberBlackList(rawGroupId),
       changeMemberBlackList: (op, users) => this.sdk.changeGroupMemberBlackList(rawGroupId, op, this.memberIds(users)),
-      is_admin: false,
-      is_owner: false,
+      get is_admin() { return ['admin', 'owner'].includes(roles.get(rawGroupId)?.role) },
+      get is_owner() { return roles.get(rawGroupId)?.role === 'owner' },
       recallMsg: async (msg_id) => await this.recallGroupMsg(rawGroupId, msg_id),
       sendMsg: async (msg) => await this.sendGroupMsg(groupID, msg),
       makeForwardMsg: async (data) => await common.makeForwardMsg(data),
@@ -310,7 +312,43 @@ export default class adapterQQBot {
   }
 
   async getGroupBotInfo(groupId) {
-    return this.sdk.getGroupBotInfo(this.openId(groupId))
+    const rawGroupId = this.openId(groupId)
+    let state = this.groupRoles.get(rawGroupId)
+    if (!state) this.groupRoles.set(rawGroupId, state = {})
+    if (!state.pending) {
+      state.pending = this.sdk.getGroupBotInfo(rawGroupId).then(info => {
+        if (this.groupRoles.get(rawGroupId) === state) {
+          state.role = info.member_role
+          state.refreshAfter = Date.now() + 300000
+        }
+        return info
+      }).finally(() => { delete state.pending })
+    }
+    return state.pending
+  }
+
+  async ensureGroupRole(groupId) {
+    const rawGroupId = this.openId(groupId)
+    if (this.groupRoles.get(rawGroupId)?.refreshAfter > Date.now()) return
+    const pending = this.getGroupBotInfo(rawGroupId)
+    const state = this.groupRoles.get(rawGroupId)
+    try {
+      await pending
+    } catch {
+      if (this.groupRoles.get(rawGroupId) === state) {
+        state.role = undefined
+        state.refreshAfter = Date.now() + 30000
+      }
+    }
+  }
+
+  updateGroupRole(groupId, data) {
+    if (!['owner', 'admin', 'member'].includes(data.member_role)) return
+    const rawGroupId = this.openId(groupId)
+    if (this.groupRoles.get(rawGroupId)?.eventTime > data.timestamp) return
+    this.groupRoles.set(rawGroupId, {
+      role: data.member_role, eventTime: data.timestamp, refreshAfter: Date.now() + 300000
+    })
   }
 
   async getGroupMemberList(groupId) {
@@ -329,8 +367,7 @@ export default class adapterQQBot {
     const duration = Number(seconds)
     if (!Number.isFinite(duration) || duration < 0) throw new Error('禁言时长无效')
     if (!duration) return this.unmuteGroupMember(groupId, userId)
-    const endTime = new Date(Date.now() + duration * 1000).toISOString()
-    return this.sdk.muteGroupMember(this.openId(groupId), 'update', this.memberIds(userId), endTime)
+    return this.sdk.setGroupMemberMute(this.openId(groupId), this.memberIds(userId), duration)
   }
 
   async unmuteGroupMember(groupId, userId) {
@@ -379,7 +416,7 @@ export default class adapterQQBot {
       e.group = this.pickGroup(e.group_id)
       e.member = this.member(e.group_id, e.user_id, e.sender)
       e.recall = () => e.group.recallMsg(e.message_id)
-      await this.cacheContact('gl', e.group_id)
+      await Promise.all([this.cacheContact('gl', e.group_id), this.ensureGroupRole(e.group_id)])
       if (Bot.lain.cfg?.QQBotTips) await this.QQBotTips(data, e.group_id)
     } else {
       e.friend = this.pickFriend(e.user_id)
@@ -492,6 +529,9 @@ export default class adapterQQBot {
       const groupId = data.group_id || data.group_openid
       if (!groupId) return
       event.group_id = this.localId(groupId)
+      if (data.sub_type === 'role_change') this.updateGroupRole(groupId, data)
+      else if (data.sub_type === 'del') this.groupRoles.delete(this.openId(groupId))
+      else if (request || data.sub_type === 'add') await this.ensureGroupRole(groupId)
       event.group = this.pickGroup(event.group_id)
       if (event.user_id) event.member = this.member(event.group_id, event.user_id, { nickname: data.user_name })
       if (request) {

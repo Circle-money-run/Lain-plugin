@@ -1,12 +1,19 @@
 import { withQQButtons } from './buttons.js'
 
 export function listen (sdk, name, handler) {
-  sdk.on(name, async data => {
+  async function run (data) {
     try {
       await withQQButtons(handler, data)
+      return true
     } catch (error) {
-      sdk.logger.error(`${name} 处理失败`, error.message)
+      sdk.logger.error(`${name} 处理失败`, error?.message || '未知错误')
+      return false
     }
+  }
+  sdk.on(name, data => {
+    const task = run(data)
+    sdk.dispatchTasks?.push(task)
+    return task
   })
 }
 
