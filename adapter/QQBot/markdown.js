@@ -1,5 +1,5 @@
 import { isMedia } from './media.js'
-import { publicCommand, sceneButtons } from './buttons.js'
+import { isButton, publicCommand, sceneButtons, selectMenu } from './buttons.js'
 
 const modes = ['auto', 'raw', 'template', 'legacy']
 
@@ -71,7 +71,7 @@ function plain (items) {
   return parts
 }
 
-export async function buildMarkdown (data, { mode, scene, config, resolve, format, image, other, rules, hook, invalidate }) {
+export async function buildMarkdown (data, { mode, scene, config, resolve, format, image, other, priority, rules, hook, invalidate }) {
   const Pieces = [], fallbacks = [], invalidations = [], templates = []
   let reply, content = '', originals = [], buttons = [], manual
   const push = (piece, fallback) => {
@@ -127,11 +127,19 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
     buttons = []
     manual = undefined
   }
-  for (const i of data) {
+  let pending
+  const resolveRules = () => (pending ??= Promise.resolve(rules?.()))
+  const hasMenu = data.some(isButton)
+  for (let index = 0; index < data.length; index++) {
+    const i = data[index]
     if (i.type === 'reply') { reply = i; continue }
-    if (['button', 'keyboard'].includes(i.type)) {
+    if (isButton(i)) {
+      const group = [i]
+      if (i.type === 'button') {
+        while (data[index + 1]?.type === 'button') group.push(data[++index])
+      }
       if (buttons.length && (i.type === 'keyboard' || buttons[0].type === 'keyboard')) flush()
-      buttons.push(i)
+      buttons.push(...(rules || priority ? await selectMenu(priority, group, resolveRules, scene) : group))
       continue
     }
     if (manual || (buttons.length && originals.length) || (template && originals.some(x => x.type === 'image'))) flush()
@@ -173,7 +181,7 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
       push([await other(i)])
     }
   }
-  if (rules && !data.some(i => ['button', 'keyboard'].includes(i.type)) && (content || originals.length || manual)) buttons.push(...(await rules() || []))
+  if (rules && !hasMenu && (content || originals.length || manual)) buttons.push(...await selectMenu(priority, [], resolveRules, scene))
   flush()
   if (hook) {
     for (const piece of Pieces) {

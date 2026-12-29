@@ -4,8 +4,6 @@
 *  正常设置模板ID 模式设置4：#QQBotMD4
 */
 
-import plugin from '../Lain-plugin/adapter/QQBot/plugins.js'
-
 /** 违规关键字 */
 let mdSymbols = ['](', '] (', '***', '**', '*', '__', '_', '~~', '~', '``', '`']
 
@@ -83,30 +81,7 @@ async function combination (e, data, but) {
 
     logger.debug(params)
 
-    /** 按钮 */
-    const button = await Button(e)
-    button && button?.length ? all.push([markdown, ...button, ...but]) : all.push([markdown, ...but])
+    all.push([markdown, ...but])
   }
   return all
-}
-
-/** 按钮添加 */
-async function Button (e) {
-  try {
-    for (let p of plugin) {
-      for (let v of p.plugin.rule) {
-        const regExp = new RegExp(v.reg)
-        if (regExp.test(e.msg)) {
-          p.e = e
-          const button = await p[v.fnc](e)
-          /** 无返回不添加 */
-          if (button) return [...(Array.isArray(button) ? button : [button])]
-        }
-      }
-    }
-    return false
-  } catch (error) {
-    logger.error('Lain-plugin', error)
-    return false
-  }
 }

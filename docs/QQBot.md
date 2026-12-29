@@ -37,6 +37,8 @@ token:
     newapi: false
     intents: []
     # smallbtn: true  # 此账号覆盖全局
+    button:
+      priority: custom
     markdown:
       type: 0
     other:
@@ -91,6 +93,7 @@ token:
 | `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
 | `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
 | `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
+| `button.priority` | 群聊和单聊的[按钮优先级](#按钮优先级)，默认 `custom` |
 | `markdown.mode` | `auto`、`raw`、`template` 或 `legacy`，优先于 `markdown.type` |
 | `markdown.type` | 旧数字模式，默认 `0`，先确认普通消息可用，再配置模板 |
 
@@ -132,7 +135,7 @@ token:
 
 添加命令的第一个 `0` 表示正式环境，改为 `1` 表示沙箱。第二个 `0` 表示公域，改为 `1` 表示接收私域频道全量消息，需有对应权限。AppID 按开放平台原值完整填写，支持 9 位和 10 位等纯数字 ID，不要删减位数。AppSecret 使用同一机器人的开发密钥。
 
-`smallbtn`（全局和账号）、`markdown` 和 `other` 的修改可热更新。删除账号后请重启。**再次提交已有 AppID 的账号设置会删除该账号配置**。修改凭证请直接编辑本地文件。如果密钥已出现在聊天、截图或日志中，请在开放平台重置，然后更新本地 `secret` 并强制重连或重启。
+`smallbtn`（全局和账号）、`button.priority`、`markdown` 和 `other` 的修改可热更新。删除账号后请重启。**再次提交已有 AppID 的账号设置会删除该账号配置**。修改凭证请直接编辑本地文件。如果密钥已出现在聊天、截图或日志中，请在开放平台重置，然后更新本地 `secret` 并强制重连或重启。
 
 ## 媒体
 
@@ -246,6 +249,20 @@ await e.reply({
 ```
 
 </details>
+
+### 按钮优先级
+
+在 `token` 下对应 AppID 设置 `button.priority`，或在锅巴 QQBot 账号中选择。仅影响群聊、单聊。原生指消息自带的按钮（含喵喵、手工 `keyboard`）；规则先查 `plugins/Lain-plugin/plugins/button/`，再查各插件的 `lain.support.js`。同类按 `plugin.priority` 从小到大，取首个有效菜单，空结果或异常跳过。
+
+| 值 | 行为 |
+| --- | --- |
+| `custom`（默认） | 规则优先，无有效结果保留原生 |
+| `native` | 原生优先，没有时查规则 |
+| `merge` | 规则在前，按实际动作和权限去重，重排冲突 ID；超过 5 行时每行最多 5 个，最多保留前 25 个 |
+| `customOnly` / `nativeOnly` | 仅规则 / 仅原生 |
+| `off` | 不附加按钮，保留正文和媒体 |
+
+键盘模板 ID 无法展开，合并冲突时用规则，未命中仍保留原 ID。选择后才转换行内蓝字；手工键盘保留自身样式。`legacy` / 数字 `0` 不为普通无按钮消息自动添加规则。SDK `raw` 图片不主动查规则。数字 `4` 的转换器直接使用第三个参数传入的按钮，不要再遍历规则。
 
 <details>
 <summary>编写按钮规则</summary>

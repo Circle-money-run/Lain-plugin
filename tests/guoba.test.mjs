@@ -161,3 +161,16 @@ test('nested edits retain defaults on disk and respect the shared Account lock',
   assert.equal(read('Account').Kook.autoConnect, true)
   fs.rmdirSync(lock)
 })
+
+test('QQBot 按钮优先级按账号回显、校验并保存，不改其他账号和密钥', t => {
+  const { get, set, read } = fixture(t)
+  const before = read('token').token
+  assert.equal(get().QQBot.accounts[0].button.priority, 'custom')
+  for (const priority of ['native', 'merge', 'customOnly', 'nativeOnly', 'off', 'custom']) {
+    assert.equal(set({ 'QQBot.accounts': [{ appid: '123456789', 'button.priority': priority }] }), true)
+    assert.equal(get().QQBot.accounts[0].button.priority, priority)
+    assert.deepEqual(read('token').token, { ...before, 123456789: { ...before['123456789'], button: { priority } } })
+  }
+  assert.notEqual(set({ QQBot: { accounts: [{ appid: '123456789', button: { priority: 'bad' } }] } }), true)
+  assert.equal(read('token').token['123456789'].button.priority, 'custom')
+})
