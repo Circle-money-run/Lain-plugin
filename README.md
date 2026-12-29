@@ -51,6 +51,14 @@ https://gitee.com/lylnspace/yenai-plugin
 请点击查看对应教程~
 PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
+### 锅巴配置
+
+在锅巴的 Lain-plugin 页面调整标准输入、清理任务、图片缩放、链接白名单、HTTP/WS、QQBot 和 KOOK/Discord。仅向可信管理员开放：修改监听地址可能暴露服务，代理和 WS 目标可能接收凭据。监听、启动任务等需下次启动生效，Discord 代理需重连。
+
+先在本机 `config/config/token.yaml` 配好账号，再编辑 QQBot 表格中对应 AppID；增删行不用于管理账号。小按钮选「跟随全局」会移除账号覆盖，Markdown 选「使用数字类型」才按 type 运行。KOOK 与 Discord 只改 `Account.yaml`；反代仅填 REST 保持字符串，追加网关、CDN 或媒体地址后转为映射。
+
+空输入不清除配置，清空地址、含认证的代理、令牌和账号增删请在本机处理。不要在表单输入密钥。并行改过文件请先刷新再保存。
+
 ### QQ 官方机器人
 
 [QQBot 接入与开发指南](./docs/QQBot.md)涵盖群聊、单聊、频道与频道私信，包含 WebSocket 和 Webhook 两套可复制的配置。
