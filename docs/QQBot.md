@@ -89,7 +89,8 @@ token:
 | `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
 | `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
 | `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
-| `markdown.type` | 默认 `0`，先确认普通消息可用，再配置模板 |
+| `markdown.mode` | `auto`、`raw`、`template` 或 `legacy`，优先于 `markdown.type` |
+| `markdown.type` | 旧数字模式，默认 `0`，先确认普通消息可用，再配置模板 |
 
 只接频道时，使用 `model: 1` 并按权限选择 `allMsg`。同一个机器人同时接入群和频道时用 `model: 0`，不用重复填写 AppID。平台权限限制仍然生效。
 
@@ -102,12 +103,17 @@ token:
 | `#QQ群设置0:0:<AppID>:<AppSecret>` | 新增群聊和单聊账号，默认 WebSocket。命令会经过消息日志，建议直接编辑本地配置 |
 | `#QQ频道设置0:0:<AppID>:<AppSecret>` | 新增仅频道账号 |
 | `#QQBot设置0:0:<AppID>:<AppSecret>` | 新增群聊、单聊和频道账号 |
-| `#QQBot账号` | 查看账号、模式和是否已配置密钥，结果通过私聊发送 |
+| `#QQBot账号` | 查看账号、连接模式、当前 Markdown 模式和是否已配置密钥，结果通过私聊发送 |
 | `#Lain重连QQBot` | 启动新增或离线的账号，跳过正在连接、已经在线或已注册 Webhook 的账号 |
 | `#Lain强制重连QQBot` | 按当前配置重新创建客户端，适合修改密钥、连接模式、端口或订阅后使用。会影响配置中的其他账号 |
 | `#QQBot设置前缀 <AppID>:关闭` | 关闭指定账号的前缀转换。恢复时将 `关闭` 改成 `开启` |
 | `#QQBot设置MD <AppID>:<模板ID>` | 设置指定账号的 Markdown 模板 |
-| `#QQBotMD <AppID>:0` | 关闭自动模板转换。模式号可用 0 至 4 |
+| `#QQBotMD auto` | 切换当前 QQBot 的 Markdown 模式，可用 `auto`、`raw`、`template`、`legacy` |
+| `#QQBotMD <AppID>:2` | 指定账号切回数字模式 `0` 至 `4`，`0` 关闭自动转换 |
+
+主人可用 `#QQ群MD`、`#QQ频道MD`，也可把 `MD` 写成 `markdown`，英文不区分大小写。模式和模板 ID 命令均支持中英文冒号，例如 `#QQ频道markdown 123456789：RAW`。仅当前 QQBot 可省略 `AppID:`，其他适配器需显式指定。
+
+字符串写入 `markdown.mode`，保留原 `type`、模板 ID 等设置；数字写入 `markdown.type` 并删除 `markdown.mode`。设置模板 ID 不会覆盖字符串模式；旧数字类型为 `0` 时会自动改为 `1`。两条命令都会回复当前模式，不修改连接 `mode`。
 
 添加命令的第一个 `0` 表示正式环境，改为 `1` 表示沙箱。第二个 `0` 表示公域，改为 `1` 表示接收私域频道全量消息，需有对应权限。AppID 按开放平台原值完整填写，支持 9 位和 10 位等纯数字 ID，不要删减位数。AppSecret 使用同一机器人的开发密钥。
 
@@ -117,7 +123,7 @@ token:
 
 ### 图片
 
-群聊和单聊使用 `markdown.type: 0` 时，普通图片由 `Bot.FormatFile` 处理后交给 SDK，无需先搭图床。开启自动 Markdown 转换后，图片需要能被 QQ 读取的 URL。适配器依次尝试自定义图床、可选的 QQ 图床和临时文件服务。
+群聊和单聊未设置 `markdown.mode` 且使用 `markdown.type: 0` 时，普通图片由 `Bot.FormatFile` 处理后交给 SDK，无需先搭图床。开启自动 Markdown 转换后，可选官方素材或 QQ 能读取的 URL。默认依次尝试自定义图床、可选的 QQ 图床和临时文件服务。
 
 - **临时文件服务**。编辑 `plugins/Lain-plugin/config/config/Config-Server.yaml`。将 `baseUrl` 设为 QQ 能访问的公网根地址，例如 `https://bot.example.com`，把该域名的 `/api/File/` 路径转发到插件 HTTP 服务，默认是 `http://127.0.0.1:2955/api/File/`。插件自动拼接路径和文件名。未设置 `baseUrl` 时使用 `baseIP` 和 `port` 生成 URL。`0.0.0.0` 不能充当公网取图地址。临时文件默认保留 30 秒，由 `InvalidTime` 控制。服务设置变更后重启。
 - **自定义图床**。实现异步函数 `Bot.imageToUrl(file)`，返回 `{ width, height, url }`。宽高用像素，`url` 必须可供 QQ 获取。旧接口 `Bot.uploadFile` 仅作兼容。
@@ -131,7 +137,43 @@ Webhook 只负责接收事件。只转发 `/qqbot/webhook` 时，QQ 仍无法通
 
 ## Markdown 与按钮
 
-先在开放平台准备已获准使用的模板。普通文字测试不需要模板。群聊与单聊的 `markdown` 配置写在对应账号下，与 `model` 同级。下面是局部配置。
+### 原生 Markdown
+
+群聊、单聊可直接发送 `markdown.content`，无需模板。频道及频道私信需先取得权限，再启用 `guild`。在 `config/config/token.yaml` 各 AppID 下分别配置 `markdown`，与 `model` 同级。未指定 `markdown.mode` 时保留原数字 `type` 行为，不要改动账号的连接 `mode`。
+
+```yaml
+markdown:
+  mode: auto
+  guild: false
+  inlineButtons: false
+  ackTimeout: 2000
+  media: true
+  mediaLimit: 90
+  force_verify_image_resource: true
+```
+
+- `auto` 优先原生，明确拒绝时若有 `id` 尝试模板，再用普通消息；`raw` 跳过模板；`template` 使用指定模板（请填写 `id`）；`legacy` 关闭自动转换。已发出的部分不会重发。网络超时、限流、未知错误直接抛出。手工 Markdown 与仅有素材引用而没有原图的消息不保证有普通副本。
+- `media: true` 在新模式下优先 `bot.uploadMediaImage`，直接传 `qqbot-media://...` 则不再上传。按 SDK 实例和图片内容在内存缓存，按返回的 `ttl` 提前过期；重启后不保留。`mediaLimit` 是有效素材总数阈值（默认 90，上限 100），含用户素材；达到阈值或上传失败走原图床，不自动删除任何素材。图床可能公开图片，请确认可接受后启用。`force_verify_image_resource` 传入 Markdown 对象，不是上传开关。
+- `inlineButtons: true` 只把权限明确为公开的普通指令变成蓝字，管理、角色、指定用户、确认弹窗、回调按钮仍保留键盘。群及频道不会自动执行，`anchor` 仅用于单聊。使用 `type: 1` 或 `toCallback: true` 指定互动回调；单独 `callback` 保留旧指令语义。订阅互动事件后调用 `e.replyAction(code)`；可选 `ackTimeout` 在未回应时自动回执 0（毫秒，最大 2500），不会替插件执行操作。
+
+```js
+await e.reply(segment.qqbotMode('auto', [
+  '查询 ', segment.qqbotat(e.user_id), ' 的结果', segment.image(buffer),
+  segment.qqbotcmd('填入帮助', '/帮助', false, true),
+  ...Bot.Button([
+    { text: '刷新', input: '/刷新', style: 0, group_id: 'ops' },
+    { text: '确认', type: 1, data: 'confirm', admin: true, modal: { content: '确认操作？' } }
+  ])
+]))
+await e.reply(segment.qqbotMode('legacy', '仅本条使用普通消息'))
+await e.reply([{ type: 'markdown', content: '**标题**' }, { type: 'keyboard', id: 'KEYBOARD_ID' }])
+```
+
+`segment.markdown`、`segment.button`、`segment.keyboard` 仅在宿主未提供时补充。使用 `Bot.QQBotMarkdown = async (e, content, scene) => content` 可处理群和单聊原生正文，返回非空字符串替换内容。文本按 Markdown 解释，勿直接拼入不可信指令标签。离线测试在插件目录运行 `node --test qqbot-markdown.test.mjs`。
+
+### 原有模板模式
+
+先在开放平台准备已获准使用的模板。下面是局部配置。
 
 ```yaml
 markdown:
@@ -156,7 +198,7 @@ markdown:
 | `3` | 先发原消息，匹配规则后再发带按钮的模板 |
 | `4` | 调用 `Bot.ContentToMarkdown` 或 `Bot.Markdown` 自定义转换。无转换结果时尝试使用普通消息 |
 
-被动回复时，如果发送 Markdown 失败且存在普通消息副本，适配器会尝试回退。手工构造的纯 Markdown 消息可能没有可回退的内容。
+主动发送和被动回复仅在平台明确拒绝、且能对应到普通消息副本时降级。自定义转换返回多条且无法判定对应关系时不自动重发。
 
 <details>
 <summary>纯文模板及手工构造模板消息</summary>
@@ -302,7 +344,7 @@ return e.reply(current?.nickname ?? '暂未查询到昵称')
 | 能查看账号却收不到消息 | 检查 `model`、沙箱与正式环境、测试范围、事件权限。WebSocket 去掉未获授权的额外订阅，Webhook 核对平台事件勾选 |
 | 修改配置后没有变化 | 修改连接参数后强制重连，删除账号或修改监听地址后重启 |
 | Webhook 验证失败、404 或 401 | 检查 HTTPS 域名、端口、转发路径与 AppID 请求头。401 再检查签名头、原始请求体、对应账号密钥和服务器时钟。浏览器直接访问发送的是 GET，不能代替平台验证 |
-| 文字正常，图片失败 | 先以 `markdown.type: 0` 发送普通图片。只有模板图片失败时，再从公网检查临时文件地址、`baseUrl` 和 `/api/File/` 的代理规则，确认文件尚未过期 |
+| 文字正常，图片失败 | 先用 `#QQBotMD 0` 切回普通图片。只有模板图片失败时，再从公网检查临时文件地址、`baseUrl` 和 `/api/File/` 的代理规则，确认文件尚未过期 |
 | 频道私信缺少会话 ID | 在现有私信里回复，或传来源频道、用户和消息创建会话 |
 
 更多平台约束见 [QQ 消息收发](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)。旧版独立频道插件的记录见[历史更新日志](CHANGELOG_qg.md)。
