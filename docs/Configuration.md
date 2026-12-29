@@ -11,7 +11,7 @@
 > [!NOTE]
 > - 仅 `Account.yaml` 由独立的事务写入器初始化和管理（加文件锁防并发覆盖）；旧版 `Kook.yaml`、`Discord.yaml` 不再读取、迁移或生成。
 > - 如因进程异常退出残留了 `Account.yaml.lock` 空目录，确认当前无实例正在写入后手动删除该目录即可。
-> - `config/config/` 下的 YAML 文件已启用监听，部分选项支持热更新；涉及服务监听地址、端口、启动项、账号删除或网络连接参数变更时，需重启或执行对应重连命令。
+> - `config/config/` 下的所有 YAML 文件（含 `Account.yaml`）在启动时均已启用文件监听，修改后会在控制台打印 `[修改配置文件][config][<文件名>]` 日志；其中 `Account.yaml` 还会自动做脱敏格式校验。常规业务开关（按钮、卡片、Markdown、图床、白名单、渲染缩放等）支持热更新；涉及服务监听地址、端口、定时任务或网络连接参数变更时，需重启或执行对应重连命令。
 
 ---
 
@@ -35,7 +35,7 @@ Client:              # 可选：正向 OneBot v11 WebSocket 客户端
 | 字段 | 说明 | 生效方式 |
 | --- | --- | --- |
 | `host` | 监听地址。默认 `127.0.0.1` 仅允许本机连接；跨主机接入（如手机端 Shamrock、远程 OneBot 客户端）需改为 `0.0.0.0` 并配置防火墙或反向代理 | 重启生效 |
-| `port` | HTTP 与 WebSocket 共用端口，默认 `2955`。反向 WS 路径包括 `/OneBotv11`、`/LLOneBot`、`/LagrangeCore`、`/Shamrock`、`/ComWeChat` | 重启生效 |
+| `port` | HTTP 与 WebSocket 共用端口，默认 `2955`。反向 WS 路径为 `/OneBotv11`（兼容旧路径 `/LLOneBot`、`/LagrangeCore`） | 重启生效 |
 | `baseUrl` | 临时文件服务公网根地址（含 `http://` 或 `https://`），插件会在末尾拼接 `/api/File/<文件名>`。设置后优先于 `baseIP` | 重启生效 |
 | `baseIP` | 未设置 `baseUrl` 时，按 `http://<baseIP>:<port>/api/File/<文件名>` 生成地址。注意 `0.0.0.0` 不能作为公网取图地址 | 重启生效 |
 | `InvalidTime` | 临时文件生成后的有效秒数，默认 `30` | 热更新 |
@@ -43,24 +43,12 @@ Client:              # 可选：正向 OneBot v11 WebSocket 客户端
 
 ---
 
-### 2. `Config-Adapter.yaml`（通用适配器配置）
+### 2. `Config-Adapter.yaml`（标准输入适配器配置）
 
 ```yaml
 Stdin:               # 标准输入（控制台）
   state: true        # 启动时是否开启标准输入
   name: "标准输入"    # 昵称（用于椰奶状态等显示）
-
-ComWeChat:           # PC 微信
-  name:              # 椰奶状态自定义显示名称
-  autoFriend: 1      # 自动同意好友申请：1-同意，0-不处理
-
-WeXin:               # 网页版微信
-  autoFriend: 1      # 自动同意好友申请：1-同意，0-不处理
-
-Shamrock:
-  baseUrl:           # Shamrock 主动 HTTP 地址，例如 http://127.0.0.1:5700
-  token:             # 鉴权 Token，开放公网时强烈建议配置
-  githubKey:         # GitHub Personal Access Token，用于查询与下载 Shamrock 测试安装包
 ```
 
 - `Stdin.state` 未配置时会向后兼容读取 `Config-Server.yaml` 中的旧字段 `stdin`。
@@ -100,26 +88,36 @@ default:
 
 ---
 
-### 5. `Account.yaml`（KOOK 与 Discord 账号配置）
+### 5. `Account.yaml`（KOOK、Discord 与 Telegram 账号配置）
 
-KOOK 与 Discord 共用 `plugins/Lain-plugin/config/config/Account.yaml`，互不影响其他平台：
+KOOK、Discord 与 Telegram 共用 `plugins/Lain-plugin/config/config/Account.yaml`，互不影响其他平台：
 
 ```yaml
 Kook:
-  bot: []               # 示例: [{ id: 1, name: "", uin: "", token: "机器人令牌" }]
-  autoConnect: true     # 启动时自动连接；关闭后用 #kook1上线 手动上线
+  bot: []               # 示例: ["机器人令牌"] 或 [{ id: 1, name: "", uin: "", token: "机器人令牌" }]
+  autoConnect: true     # 启动时自动连接；关闭后用 #KO1上线 手动上线
   sendCard: false       # 是否默认用卡片消息发送
   sendButton: false     # 是否发送卡片按钮
 
 Discord:
   proxy: ""             # HTTP(S) 正向代理，REST 与网关共用
   reverseProxy: ""      # 字符串（仅 REST）或映射 { api, gateway, cdn, media }
-  bot: []               # 示例: [{ id: 1, name: "", uin: "", token: "机器人令牌" }]
-  autoConnect: false    # 启动时自动连接；关闭后用 #dc1上线 手动上线
+  bot: []               # 示例: ["机器人令牌"]
+  autoConnect: true     # 启动时自动连接；关闭后用 #DC1上线 手动上线
   sendButton: false     # 是否允许发送按钮组件
+
+Telegram:
+  proxy: ""             # HTTP(S) 正向代理
+  reverseProxy: ""      # Bot API 反代地址，默认 https://api.telegram.org
+  bot: []               # 示例: ["机器人令牌"]
+  autoConnect: true     # 启动时自动连接；关闭后用 #TG1上线 手动上线
+  sendButton: false     # 是否允许发送内联键盘按钮
+  image:
+    width: 1280         # 超过该宽度或高度自动改发原图文件
+    height: 1280
 ```
 
-详见 [KOOK 接入指南](KOOK.md) 与 [Discord 接入指南](Discord.md)。
+详见 [KOOK 接入指南](KOOK.md)、[Discord 接入指南](Discord.md) 与 [Telegram 接入指南](Telegram.md)。
 
 ---
 
@@ -134,22 +132,21 @@ Discord:
 安装 `Guoba-Plugin` 后，可在锅巴后台的 **Lain-plugin** 页面按分区管理常用配置：
 
 1. **全局与标准输入**：标准输入开关/昵称、定时清理 Cron、渲染缩放、QQBot DAU 开关、链接白名单。
-2. **微信与 Shamrock**：PC 微信与网页微信好友审批、PC 微信状态名称、Shamrock 主动 HTTP 地址。
-3. **HTTP 与 WebSocket**：监听地址与端口、临时文件地址与有效期、正向 OneBot WS 连接目标。
-4. **QQBot**：全局小按钮开关，以及按已有 AppID 编辑小按钮、按钮优先级、Markdown 模式与模板参数、前缀转换。
-5. **KOOK 与 Discord**：自动连接、卡片/按钮开关，以及 Discord 正向代理与 REST/网关/CDN/媒体反代地址。
+2. **HTTP 与 WebSocket**：监听地址与端口、临时文件地址与有效期、正向 OneBot WS 连接目标。
+3. **QQBot**：全局小按钮开关，以及按已有 AppID 编辑小按钮、按钮优先级、Markdown 模式与模板参数、前缀转换。
+4. **KOOK、Discord 与 Telegram**：全局自动连接、卡片/按钮开关，以及按账号子表单（展示序号/名称/UIN，支持逐账号设置「跟随全局 / 开启 / 关闭」）、Discord 正反向代理、Telegram 正反向代理与图片宽高阈值。
 
 ### 使用规则与安全边界
 
-- **仅向可信管理员开放**：修改 `Server.host` 可能暴露服务到公网；修改正向 WS、Shamrock HTTP 或 Discord 代理/反代地址可能导致凭据发往目标服务器。
-- **密钥与账号增删仅限本机**：锅巴表单不回显也不保存 `secret`、Bot `token`、Shamrock `token`/`githubKey` 或含用户名/密码的代理地址。QQBot 子表单只能编辑 `token.yaml` 中已存在的 AppID，增删行不会增删机器人账号。
+- **仅向可信管理员开放**：修改 `Server.host` 可能暴露服务到公网；修改正向 WS 或 Discord / Telegram 代理/反代地址可能导致凭据发往目标服务器。
+- **密钥与账号增删仅限本机或主人私聊**：锅巴表单不回显也不保存 `secret`、Bot `token` 或含用户名/密码的代理地址。QQBot、KOOK、Discord、Telegram 子表单只能编辑已存在的账号，增删行不会增删机器人账号。
 - **空值不清除**：在文本框留空提交不会清空原配置；清空 URL、白名单列表、带认证代理或删除账号请直接编辑本机 YAML 文件。
 - **特殊下拉项行为**：
   - QQBot 小按钮选择「跟随全局」会移除该账号的 `smallbtn` 覆盖项。
   - QQBot Markdown 模式选择「使用数字类型」会移除 `markdown.mode`，恢复按 `markdown.type` 运行。
   - Discord 反代仅填写 REST 地址时保持字符串形式；追加网关、CDN 或媒体地址后自动转为映射结构。
 - **保存冲突保护**：保存时会增量合并修改并保留 YAML 注释与原始格式；如果同时在本机编辑过文件，请先刷新锅巴页面再保存。
-- **生效时机**：监听地址/端口、定时任务、标准输入开关、自动连接等在下次启动生效；Discord 代理修改后执行 `#dc重连` 生效；QQBot 的 `smallbtn`、`button.priority`、`markdown`、`other` 支持热更新。
+- **生效时机**：监听地址/端口、定时任务、标准输入开关、自动连接等在下次启动生效；Discord / Telegram 代理修改后分别执行 `#DC强制重连` / `#TG强制重连` 生效；QQBot、KOOK、Discord、Telegram 的按钮/卡片开关均支持热更新。
 
 ---
 
@@ -162,7 +159,7 @@ Discord:
 | 命令 | 权限 | 说明 |
 | --- | --- | --- |
 | `#Lain帮助` / `#铃音帮助` | 所有人 | 查看主帮助图；QQBot 群聊/单聊会按权限附带分类导航菜单 |
-| `#Lain<分类>帮助` / `#铃音<分类>帮助` | 主人 | 查看分类帮助文字（分类：`全局`、`控制台`、`QQBot`、`连接`、`MD`、`数字模式`、`小按钮`、`其他设置`、`KOOK`、`Discord`、`三叶草`、`微信`、`管理`） |
+| `#Lain<分类>帮助` / `#铃音<分类>帮助` | 主人 | 查看分类帮助文字（分类：`全局`、`控制台`、`QQBot`、`连接`、`MD`、`数字模式`、`小按钮`、`其他设置`、`KOOK`、`Discord`、`Telegram`、`管理`） |
 | `#Lain版本` / `#铃音版本` | 所有人 | 查看当前插件版本与最近两条更新日志 |
 | `#ID` / `#我的ID` / `#当前信息` | 所有人 | 查看个人 ID、群/频道/子频道 ID（主人额外显示 `self_id` 及 `@目标` ID） |
 | `#重启` | 主人 | 适配器通用重启（经由 pm2 重启并在重启后向原会话发通知） |
@@ -181,7 +178,7 @@ Discord:
 
 ### 铃音设置面板（`#铃音设置`）
 
-发送 `#铃音设置` 查看当前 HTTP 服务、标准输入、Shamrock、微信配置面板图；追加以下参数可直接修改：
+发送 `#铃音设置` 查看当前 HTTP 服务与标准输入配置面板图；追加以下参数可直接修改：
 
 | 命令 | 对应配置项 |
 | --- | --- |
@@ -191,21 +188,10 @@ Discord:
 | `#铃音设置文件过期时间 <秒>` | `Config-Server.yaml` -> `InvalidTime` |
 | `#铃音设置标准输入 开启/关闭` | `Config-Adapter.yaml` -> `Stdin.state` |
 | `#铃音设置标准输入名称 <昵称>` | `Config-Adapter.yaml` -> `Stdin.name` |
-| `#铃音设置三叶草url <URL>` | `Config-Adapter.yaml` -> `Shamrock.baseUrl` |
-| `#铃音设置三叶草token <Token>` | `Config-Adapter.yaml` -> `Shamrock.token` |
-| `#铃音设置三叶草git <GitHub Token>` | `Config-Adapter.yaml` -> `Shamrock.githubKey` |
-| `#铃音设置PC微信名称 <昵称>` | `Config-Adapter.yaml` -> `ComWeChat.name` |
-| `#铃音设置PC微信好友 开启/关闭` | `Config-Adapter.yaml` -> `ComWeChat.autoFriend` |
-| `#铃音设置微信名称 <昵称>` | `Config-Adapter.yaml` -> `WeXin.name` |
-| `#铃音设置微信好友 开启/关闭` | `Config-Adapter.yaml` -> `WeXin.autoFriend` |
-
-> [!WARNING]
-> 含敏感凭据的项（如 `Shamrock.token`、`Shamrock.githubKey`）建议直接在本机编辑 YAML 文件，不要在聊天窗口中发送。
 
 ### 各平台专用命令
 
 - **QQBot / QQ 频道**（详见 [QQBot.md](QQBot.md#管理命令)）：`#QQBot账号`、`#Lain重连QQBot`、`#Lain强制重连QQBot`、`#QQBotMD`、`#QQBot设置MD`、`#QQBot小按钮`、`#QQBot设置前缀`、`#QQBot设置QQ图床`、`#QQBot设置防倒卖`、`#QQBotDAU [AppID]`、`#QQBotDAUpro [AppID]`。
-- **KOOK**（详见 [KOOK.md](KOOK.md#管理命令)）：`#kook状态列表`、`#kook[序号]上线`、`#kook[序号]下线`、`#kook开启/关闭自动连接`、`#kook开启/关闭卡片发送`、`#kook开启/关闭按钮发送`。
-- **Discord**（详见 [Discord.md](Discord.md#管理命令)）：`#dc账号` / `#dc状态列表`、`#dc[序号]上线`、`#dc[序号]下线`、`#dc代理`、`#dc反代`、`#dc代理状态`、`#dc重连`、`#dc开启/关闭自动连接`、`#dc开启/关闭按钮发送`。
-- **Shamrock**（详见 [Shamrock.md](Shamrock.md)）：`#三叶草版本`、`#三叶草更新日志`、`#三叶草安装包`、`#三叶草测试安装包`、`#清理缓存`。
-- **网页版微信**（详见 [WeXin.md](WeXin.md)）：`#微信登录`、`#微信账号`、`#微信删除 <账号ID>`。
+- **KOOK**（详见 [KOOK.md](KOOK.md#管理命令)，同时兼容 `#KO` 与 `#KOOK`）：`#KO账号`、`#KO重连` / `#KO强制重连`（或 `#Lain重连KO`）、`#KO设置`、`#KO删除 <序号>`、`#KO[序号]上线/下线`、`#KO[序号]开启/关闭/默认(自动连接|卡片发送|按钮发送)`。
+- **Discord**（详见 [Discord.md](Discord.md#管理命令)）：`#DC账号`、`#DC重连` / `#DC强制重连`（或 `#Lain重连DC`）、`#DC设置`、`#DC删除 <序号>`、`#DC[序号]上线/下线`、`#DC代理`、`#DC反代`、`#DC代理状态`、`#DC[序号]开启/关闭/默认(自动连接|按钮发送)`。
+- **Telegram**（详见 [Telegram.md](Telegram.md#管理命令)）：`#TG账号`、`#TG重连` / `#TG强制重连`（或 `#Lain重连TG`）、`#TG设置`、`#TG删除 <序号>`、`#TG[序号]上线/下线`、`#TG代理`、`#TG反代`、`#TG代理状态`、`#TG[序号]开启/关闭/默认(自动连接|按钮发送)`。

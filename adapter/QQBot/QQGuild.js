@@ -5,7 +5,7 @@ import lodash from 'lodash'
 import MiaoCfg from '../../../../lib/config/config.js'
 import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
 import common from '../../lib/common/common.js'
-import { faceMap } from '../../model/shamrock/face.js'
+import { faceMap } from '../../model/face.js'
 
 export default class adapterQQGuild {
   /** 传入基本配置 */

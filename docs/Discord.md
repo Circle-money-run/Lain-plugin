@@ -12,28 +12,27 @@
 
 ## 配置账号
 
-Discord 与 KOOK 共用本机配置文件 **`plugins/Lain-plugin/config/config/Account.yaml`**（模板见 [config/defSet/Account.yaml](../config/defSet/Account.yaml)）。
+可通过以下任一方式添加账号：
 
-> [!IMPORTANT]
-> 旧版 `Discord.yaml` 已不再读取、迁移或生成。升级到 1.8.0 后，请在 `Account.yaml` 的 `Discord` 节点中手动配置账号。
+- **方式一（推荐）：主人私聊命令**  
+  先配置好可用网络/代理，再私聊机器人发送 `#DC设置`（按提示回复令牌）或单行 `#DC设置 <令牌>`。插件会**先验证连接成功，再写入本机配置**，无效令牌不会污染 `Account.yaml`。
+- **方式二：编辑本机配置文件**  
+  Discord、KOOK、Telegram 共用 **`plugins/Lain-plugin/config/config/Account.yaml`**（模板见 [config/defSet/Account.yaml](../config/defSet/Account.yaml)）。`bot` 数组支持直接写令牌字符串，也支持完整对象写法：
 
 ```yaml
 Discord:
   proxy: ""
   reverseProxy: ""
   bot:
-    - id: 1
-      name: ""
-      uin: ""
-      token: "替换为Discord机器人令牌"
-  autoConnect: false
+    - "替换为Discord机器人令牌"
+  autoConnect: true
   sendButton: false
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `bot` | 账号数组，每项填写 `token`。上线后自动回填 `name` 与 `uin`（格式为 `dc_<BotID>`） |
-| `autoConnect` | 默认 `false`。开启后在云崽启动时自动登录已配置账号；关闭时使用 `#dc上线` 手动登录 |
+| `bot` | 账号数组，每项填写令牌；首次上线后自动回填 `name` 与 `uin`（格式为 `dc_<BotID>`） |
+| `autoConnect` | 默认 `true`。启动云崽时自动登录已配置账号；关闭后需手动执行 `#DC上线` |
 | `sendButton` | 默认 `false`。是否允许发送 Discord 按钮组件（详见[按钮发送说明](#按钮发送说明)） |
 | `proxy` | 可选 HTTP(S) 正向代理地址，REST 与 WebSocket 网关共用 |
 | `reverseProxy` | 可选反向代理地址（字符串仅替换 REST；映射可分别替换 `api`、`gateway`、`cdn`、`media`） |
@@ -73,7 +72,7 @@ Discord:
    ```
 
 - `proxy` 与 `reverseProxy` 同时配置时，会经由正向代理访问反向代理地址。
-- 在映射写法下执行 `#dc反代 <地址>` 只更新 `api` 字段；执行不带地址的 `#dc反代` 会清空全部反向代理配置。
+- 在映射写法下执行 `#DC反代 <地址>` 只更新 `api` 字段；执行不带地址的 `#DC反代` 会清空全部反向代理配置。
 - `gateway` 代理路由依赖当前锁定的 `@discordjs/ws`（1.2.3）分片策略；若手动升级过 `discord.js` 或 `@discordjs/ws`，需重新验证代理兼容性。
 
 > [!CAUTION]
@@ -81,22 +80,23 @@ Discord:
 
 ## 管理命令
 
-以下命令均限 **主人** 使用；网络配置与账号查看命令**仅允许在主人私聊中执行**（建议从其他已在线适配器的主人私聊中操作）：
+以下命令均限 **主人** 使用；账号管理与网络配置命令**仅允许在主人私聊中执行**：
 
 | 命令 | 作用域 | 说明 |
 | --- | --- | --- |
-| `#dc账号` / `#dc状态列表` / `#dc列表` | 主人私聊 | 查看所有已配置账号的 ID、名称、UIN 及在线/离线状态 |
-| `#dc上线` / `#dc<序号>上线` | 主人 | 上线全部账号，或按 `Account.yaml` 配置顺序上线第 `<序号>` 个账号 |
-| `#dc下线` / `#dc<序号>下线` | 主人 | 下线全部账号，或按**当前在线顺序**下线第 `<序号>` 个账号 |
-| `#dc代理状态` | 主人私聊 | 查看当前已启用的代理项（不回显敏感地址细节） |
-| `#dc代理 <URL>` | 主人私聊 | 设置 HTTP(S) 正向代理；不带地址（`#dc代理`）则清除正向代理 |
-| `#dc反代 <URL>` | 主人私聊 | 设置 REST 反向代理（自动补 `/api`）；不带地址（`#dc反代`）则清除全部反代配置 |
-| `#dc重连` | 主人私聊 | 按当前配置重新连接全部已配置的 Discord 账号（包含当前离线账号） |
-| `#dc开启自动连接` / `#dc关闭自动连接` | 主人 | 切换 `autoConnect` |
-| `#dc开启按钮发送` / `#dc关闭按钮发送` | 主人 | 切换 `sendButton`（重启生效） |
-| `#dc设置 <Token>` | 主人私聊 | 追加账号并尝试连接（仍建议直接在本机 `Account.yaml` 配置） |
+| `#DC设置` / `#DC设置 <Token>`（兼容 `#DC添加`） | 主人私聊 | 校验并登录新账号，连接成功后写入 `Account.yaml`；不带参数进入引导上下文，发送「取消」退出 |
+| `#DC删除 <序号>` | 主人私聊 | 按配置序号下线并移除对应账号，自动重排剩余序号 |
+| `#DC账号` / `#DC状态列表` / `#DC列表` | 主人 | 查看所有已配置账号的序号、名称、UIN、在线状态及开关（群聊自动私聊发给主人，不回显令牌） |
+| `#DC重连` / `#Lain重连DC` | 主人 | 仅启动新增或离线账号，跳过已在线账号（本机新增账号后即可热加载上线） |
+| `#DC强制重连` / `#Lain强制重连DC` | 主人 | 断开并按最新代理与配置重连全部 Discord 账号 |
+| `#DC上线` / `#DC<序号>上线` | 主人 | 上线全部账号，或按配置顺序上线第 `<序号>` 个账号（如 `#DC1上线`） |
+| `#DC下线` / `#DC<序号>下线` | 主人 | 下线全部账号，或按配置顺序下线第 `<序号>` 个账号 |
+| `#DC代理状态` | 主人私聊 | 查看当前已启用的代理项（不回显敏感地址细节） |
+| `#DC代理 <URL>` | 主人私聊 | 设置 HTTP(S) 正向代理；不带地址（`#DC代理`）则清除正向代理 |
+| `#DC反代 <URL>` | 主人私聊 | 设置 REST 反向代理（自动补 `/api`）；不带地址（`#DC反代`）则清除全部反代配置 |
+| `#DC[序号]开启/关闭/默认(自动连接\|按钮发送)` | 主人 | 省略序号修改全局；指定序号（如 `#DC1关闭自动连接`、`#DC1默认按钮发送`）覆盖单账号或恢复跟随全局 |
 
-修改代理或反代后，发送 `#dc重连` 或重启云崽使其生效。
+修改代理或反代后，发送 `#DC强制重连` 或重启云崽使其生效；全局开关与单账号覆盖均可在锅巴面板的 **Discord 按账号配置** 中调整。
 
 ## 按钮发送说明
 
@@ -108,5 +108,5 @@ Discord:
 | --- | --- |
 | 提示 `Discord 网络配置无效` | 检查 `proxy`（必须是 `http://` 或 `https://` 且不带路径）与 `reverseProxy` 各字段格式，确认 `reverseProxy` 不含用户名/密码 |
 | `Discord Gateway SDK 版本不兼容` | 检查 `package.json` 及 `node_modules` 中的 `@discordjs/ws` 是否为 `1.2.3`，重新执行 `pnpm install --filter lain-plugin` |
-| 连接超时或无法登录 | 确认所在网络环境能访问 Discord，或配置可用的 `proxy` / `reverseProxy` 后执行 `#dc重连` |
+| 连接超时或无法登录 | 确认所在网络环境能访问 Discord，或配置可用的 `proxy` / `reverseProxy` 后执行 `#DC强制重连` |
 | 收不到频道文字消息 | 检查 Discord Developer Portal 中是否已开启 **Message Content Intent** |

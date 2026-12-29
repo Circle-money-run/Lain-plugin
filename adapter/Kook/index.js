@@ -1,4 +1,4 @@
-import { accounts } from '../../lib/config/accounts.js'
+import { accounts, effectiveConfig } from '../../lib/config/accounts.js'
 import { createAPI, Gateway } from './protocol.js'
 import { createBot } from './bot.js'
 
@@ -21,13 +21,41 @@ export default class Kook {
     return (this.#options.accounts ?? accounts).update('Kook', change)
   }
 
+  accountConfig (token) {
+    return effectiveConfig(this.config(), token)
+  }
+
   autoConnect () {
     const cfg = this.config()
-    if (cfg.autoConnect) return Promise.all(cfg.bot.map(item => this.connect(item.token)))
+    const targets = cfg.bot.filter(item => effectiveConfig(cfg, item).autoConnect)
+    if (targets.length) return Promise.all(targets.map(item => this.connect(item.token)))
+  }
+
+  async reconnect (force = false) {
+    const cfg = this.config()
+    let started = 0
+    let failed = 0
+    let skipped = 0
+    for (const item of cfg.bot) {
+      const current = this.status(item.token)
+      if (!force && ['在线', '连接中'].includes(current)) {
+        skipped++
+        continue
+      }
+      if (force) await this.stop(item.token)
+      if (await this.connect(item.token)) started++
+      else failed++
+    }
+    return { started, failed, skipped, total: cfg.bot.length }
   }
 
   status (token) {
     return this.#accounts.get(token)?.state ?? '离线'
+  }
+
+  info (token) {
+    const bot = this.#accounts.get(token)?.bot
+    return bot ? { uin: bot.uin, name: bot.nickname } : null
   }
 
   connect (token) {
@@ -69,7 +97,7 @@ export default class Kook {
     if (!me?.id || this.#owners.has(me.id) || Bot[`ko_${me.id}`]) throw new Error('账号无效或重复')
     this.#owners.set(me.id, account)
     account.id = me.id
-    const { bot, load, event } = createBot(me, api, () => this.config(), () => this.stop(token), warn,
+    const { bot, load, event } = createBot(me, api, () => this.accountConfig(token), () => this.stop(token), warn,
       () => this.#accounts.get(token) === account && account.state !== '下线中')
     account.bot = bot
     let loading

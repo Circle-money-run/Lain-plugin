@@ -12,8 +12,6 @@ export default new class loader {
 
     if (!e?.bot) Object.defineProperty(e, 'bot', { value: Bot[e.self_id] })
 
-    /** 检查频道消息 */
-    if (e.adapter === 'shamrock' && this.checkGuildMsg(e)) return
     /** 检查黑白名单 */
     if (e.adapter !== 'QQGuild' && !this.checkBlack(e)) return
 
