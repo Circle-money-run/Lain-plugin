@@ -1,79 +1,52 @@
-微信应用端只支持在`Windows`环境运行，仅支持`Miao-Yunzai`
+# PC 微信适配器（ComWeChat）
 
-如果需要linux运行，请查看我的另外一个项目 [Gitee](https://gitee.com/Zyy955/WeChat-Web-plugin)  |  [Github](https://github.com/Zyy955/WeChat-Web-plugin)
+PC 微信适配器（`e.adapter === 'ComWeChat'`）基于 [ComWeChatBotClient](https://github.com/JustUndertaker/ComWeChatBotClient) 通过反向 WebSocket 接入。
 
- ![Visitor Count](https://profile-counter.glitch.me/Zyy955-Lain-plugin/count.svg)
+> [!NOTE]
+> - PC 微信客户端仅支持 **Windows** 环境。
+> - 如果在 **Linux / macOS** 或无 Windows 环境下使用微信，请改用 [网页版微信（WeXin）](WeXin.md)。
+> - 应用端与 Miao-Yunzai 可任意顺序启动；应用端提示「远程计算机拒绝访问」通常表示云崽尚未启动或端口/地址未对上。
 
+## 接入步骤
 
-## 温馨提示
+### 1. 准备指定版本 PC 微信
 
-没有`Windows`环境，请使用[WeXin.md](./WeChat.md)
+- 仅兼容 **WeChat `3.7.0.30`**（可从历史版本仓库获取 `WeChatSetup-3.7.0.30.exe`）。
+- 如本机已安装高版本微信，可将 `WeChatSetup-3.7.0.30.exe` 解压到独立目录后直接运行其中的 `WeChat.exe`，并禁用微信自动更新。
 
-# 使用必读
+### 2. 下载并配置 ComWeChat 客户端
 
-应用端和云崽都可以单独启动，并没有必须先启动谁的说法
+1. 从 [ComWeChatBotClient Releases](https://github.com/JustUndertaker/ComWeChatBotClient/releases/v0.0.8) 下载 `ComWeChat-Client-v0.0.8.zip` 并解压。
+2. 编辑解压目录下的 `.env` 文件，修改以下两项：
 
-应用端显示`远程计算机拒绝访问`是因为云崽这边没有启动或者没有安装插件。
-
-## 1.下载微信
-仅支持`3.7.0.30`版本，[点击下载](https://ghproxy.com/https://github.com/tom-snow/wechat-windows-versions/releases/download/v3.7.0.30/WeChatSetup-3.7.0.30.exe)
-
-如果担心和电脑现有的高版本冲突可在下载安装包之后`直接解压exe安装包`，运行`WeChat.exe`即可
-
-## 2.下载禁用更新补丁
-
-[点击跳转下载页面](https://cup.lanzoui.com/pcwxnoupdate)，下载后启动禁用即可
-
-## 3.微信机器人应用端
-
-两个下载源任选其一
-
-[点击下载(无加速环境推荐使用)](https://ghproxy.com/https://github.com/JustUndertaker/ComWeChatBotClient/releases/download/v0.0.8/ComWeChat-Client-v0.0.8.zip)
-
-[初始源](https://github.com/JustUndertaker/ComWeChatBotClient/releases/v0.0.8)
-
-下载后得到`ComWeChat-Client-v0.0.8.zip`
-
-解压`ComWeChat-Client-v0.0.8.zip`
-
-#### 请严格按照我所给出的配置进行修改！
-
-使用记事本打开`.env`文件，需要修改两个配置
-```
-websocekt_type = "Unable"
-修改为
+```env
 websocekt_type = "Backward"
+websocket_url = ["ws://127.0.0.1:2955/ComWeChat"]
 
-
-websocket_url = ["ws://127.0.0.1:8080/onebot/v12/ws/"]
-修改为
-websocket_url = ["ws://localhost:2955/ComWeChat"]
-
-可选：
-`如果经常发生连接已关闭，请增加缓冲区大小``
-# 反向 WebSocket 的缓冲区大小，单位(Mb)
+# 可选：若频繁断连，可增大反向 WebSocket 缓冲区大小（单位：MB）
 websocket_buffer_size = 4
-
 ```
-修改完成保存
 
+> 端口 `2955` 需与 `plugins/Lain-plugin/config/config/Config-Server.yaml` 中的 `port` 一致。跨主机连接时请将 `127.0.0.1` 替换为服务器地址，并将云崽侧 `host` 改为 `0.0.0.0`（做好访问限制）。
 
-## 5.管理员运行`install.bat`
+### 3. 安装运行依赖并启动
 
-注：如运行`install.bat`报错或者`闪退`，如下：
-![报错](https://user-images.githubusercontent.com/74231782/230714709-95faea89-ac18-44fb-a704-fb114c675800.png)
+1. 以 **管理员身份** 运行目录中的 `install.bat`。
+   - 若运行报错或闪退，请先安装微软运行库 [vc_redist.x86.exe](https://download.microsoft.com/download/6/D/F/6DF3FF94-F7F9-4F0B-838C-A328D1A7D0EE/vc_redist.x86.exe)。
+2. 以 **管理员身份** 运行 `ComWeChat-Client-v0.0.8.exe` 并扫码登录微信小号。
+3. 启动 Miao-Yunzai，日志显示反向 WebSocket 建立成功即可使用。
 
-请安装[vc_redist.x86](https://download.microsoft.com/download/6/D/F/6DF3FF94-F7F9-4F0B-838C-A328D1A7D0EE/vc_redist.x86.exe)
+## 插件侧配置与命令
 
-## 6.管理员启动应用端
+可在 `plugins/Lain-plugin/config/config/Config-Adapter.yaml` 的 `ComWeChat` 节点、锅巴面板，或通过主人命令进行调整：
 
-管理员运行`ComWeChat-Client-v0.0.8.exe`随后登录你的微信小号即可
+```yaml
+ComWeChat:
+  name:              # 自定义显示名称（用于椰奶状态等）
+  autoFriend: 1      # 自动同意好友申请：1-自动同意，0-不处理
+```
 
-
-## 其他
-
-- 好友申请：
-  - 推荐使用锅巴设置，默认自动通过好友申请，如果关闭请前往配置修改`plugins/WeChat-plugin/config.yaml`
-
-- 修改椰奶状态显示名称
-  - `#微信修改名称<新名称>`
+| 主人命令 | 说明 |
+| --- | --- |
+| `#铃音设置PC微信名称 <新名称>` | 设置 PC 微信在状态插件中的显示名称 |
+| `#铃音设置PC微信好友 开启` / `关闭` | 开启或关闭自动同意好友申请 |

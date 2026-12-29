@@ -1,53 +1,56 @@
- ![Visitor Count](https://profile-counter.glitch.me/Zyy955-Lain-plugin/count.svg)
+# Shamrock 适配器
 
-### 温馨提示：
-- 目前`Shamrock`搭建难度较高，不推荐小白现阶段进行迁移。
-- 目前本插件正在跟随上游`Shamrock`高速更新，追求稳定更建议您当前迁移至`QQNT`~
+`Lain-plugin` 通过反向 WebSocket（路径 `/Shamrock`）接入 [OpenShamrock](https://github.com/whitechi73/OpenShamrock)（`e.adapter === 'shamrock'`）。
 
-### 使用方法：
+> [!NOTE]
+> Shamrock 依赖 Root / LSPosed 环境且搭建与维护成本较高；如果追求更简便的接入体验，推荐优先考虑 [OneBot v11 / LLOneBot](OneBot.md) 或 [QQBot 官方机器人](QQBot.md)。
 
-- shamrock安装教程：[快速开始](https://whitechi73.github.io/OpenShamrock/guide/getting-started.html)
-- 安装好`Shamrock`并登录QQ之后，请打开`shamrock`，按照以下教程进行配置。
-- 启动`Shamrock`，打开`被动WebSocket`
-- 填写`被动WebSocket地址`：`ws://localhost:2955/Shamrock`
-- 彻底关闭`QQ`，注意需要彻底关闭
-- 彻底关闭`Shamrock`，注意需要彻底关闭
-- 启动`Shamrock`
-- 启动`QQ`
-- 启动喵崽即可
+## 接入步骤
 
+1. 按 [OpenShamrock 文档](https://whitechi73.github.io/OpenShamrock/guide/getting-started.html) 完成安装并登录 QQ。
+2. 打开 Shamrock 设置，启用 **被动 WebSocket（反向 WebSocket）**，填写地址：
+   ```text
+   ws://127.0.0.1:2955/Shamrock
+   ```
+   - `127.0.0.1`：同机地址。如果 Miao-Yunzai 运行在另一台设备或云服务器上，请改为服务器 IP / 域名，并在 `plugins/Lain-plugin/config/config/Config-Server.yaml` 中将 `host` 改为 `0.0.0.0`（做好防火墙 / 访问控制）。
+   - `:2955`：与 `Config-Server.yaml` 中的 `port` 保持一致（修改端口后重启云崽）。
+   - `/Shamrock`：固定路径，区分大小写。
+3. 彻底关闭 QQ 与 Shamrock 后，重新启动 Shamrock 和 QQ。
+4. 启动 Miao-Yunzai，在控制台看到连接建立并加载资源即接入成功。
 
-解释一下`ws://localhost:2955/Shamrock`这个地址
-- `ws://`这部分是固定的，无需更改
-- `localhost`这个是本地地址，如果你的喵崽在`云服务器`，请更换为云服务器的`公网IP地址`
-- `:2956`这部分是端口，需要使用`:`和`IP地址`连接起来，如需更改，请自行修改配置文件`config.yaml`或使用锅巴修改
-- `/Shamrock`这部分是固定的，无需更改
+## 可选配置
 
+在 `plugins/Lain-plugin/config/config/Config-Adapter.yaml` 的 `Shamrock` 节点中可配置以下项：
 
-如果加载资源失败不想重启喵崽，可尝试使用`#重载资源`指令进行重新加载好友、群聊等。
+```yaml
+Shamrock:
+  baseUrl:           # Shamrock 主动 HTTP 地址（例如 http://127.0.0.1:5700），用于反向 WS 不支持的扩展操作
+  token:             # HTTP 鉴权 Token，开放公网时强烈建议配置
+  githubKey:         # GitHub Personal Access Token，用于查询与下载 Shamrock 最新测试版安装包
+```
 
-# 适配进度
+> [!WARNING]
+> `token` 与 `githubKey` 属于敏感凭据，请直接在本机 `Config-Adapter.yaml` 中填写，不要在群聊发送或提交到 Git。
 
-没有注明的在下方的有需求并且我时间充裕的情况下会实现... 欢迎pr
+## 内置命令
 
-- [√] 接收`文本`、`表情`、`at`、`图片`、`语音`、`视频`、`文件`消息
-- [√] 发送`文本`、`表情`、`at`、`图片`、`语音`、`视频`、`戳一戳`消息
-- [√] 好友主动消息`Bot[BotQQ号].pickUser(user_id).sendMsg("主动消息")`
-- [√] 群聊主动消息`Bot[BotQQ号].pickGroup(group_id).sendMsg("主动消息")`
-- [√] 撤回消息
-- [ ] 临时会话消息收(√)发(×)
-- [√] 聊天记录
-- [√] 合并转发
-- [√] 禁言
-- [√] 戳一戳
-- [√] 点赞
-- [√] 群踢人、改群名片、设置精华消息、群头衔、设置群管理员
-- [√] 进退群、群撤回、禁言等事件
-- [√] cookie(`Bot[BotQQ号].cookies`)和bkn(`Bot[BotQQ号].bkn`)
-- [ ] OCR
-- [√] 查看群荣誉、群系统消息、群精华消息
-- [√] 发送天气、音乐、位置和分享卡片
-- [ ] 处理群申请和好友申请
-- [√] 上传和发送文件
+| 命令 | 权限 | 说明 |
+| --- | --- | --- |
+| `#三叶草版本` / `#shamrock版本` / `#三叶草更新日志` | 所有人 | 查看当前连接的 Shamrock 版本、QQ 版本及上游更新进度 |
+| `#三叶草安装包` / `#三叶草发布安装包` | 所有人 | 下载并发送最新 Release 安装包（30 分钟后自动清理本地缓存） |
+| `#三叶草测试安装包` / `#shamrock测试apk` | 所有人 | 下载并发送最新 GitHub Actions 测试版安装包（需先配置 `Shamrock.githubKey`） |
+| `#清理缓存` | 主人 | 调用 Shamrock 接口清理所有群聊与好友的消息缓存 |
 
-如需使用`yenai-plugin`，请使用为`shamrock`专门适配的椰奶：[yenai-plugin](https://github.com/Zyy955/yenai-plugin)
+## 能力支持
+
+- [x] 收发文本、表情、@、图片、语音、视频、文件及戳一戳
+- [x] 主动发送好友消息（`Bot[qq].pickUser(uid).sendMsg(...)`）与群消息（`Bot[qq].pickGroup(gid).sendMsg(...)`）
+- [x] 撤回消息、合并转发、聊天记录
+- [x] 群管理（禁言、踢人、改群名片、精华消息、群头衔、设置管理员、查看群荣誉/系统消息）
+- [x] 进退群、撤回、禁言等通知事件与点赞
+- [x] Cookie（`Bot[qq].cookies`）与 `bkn`（`Bot[qq].bkn`）
+- [x] 天气、音乐、位置及分享卡片
+- [ ] 临时会话主动发送（当前仅支持接收）
+- [ ] OCR 与加群/加好友申请审批
+
+如需配合椰奶插件使用，请使用 Shamrock 适配分支：[Zyy955/yenai-plugin](https://github.com/Zyy955/yenai-plugin)。
