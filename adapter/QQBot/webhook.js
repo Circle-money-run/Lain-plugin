@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import express from 'express'
 
 const listeners = new Map()
+const sharedListeners = new WeakMap()
 
 function callbackFor (sdk) {
   const seed = Buffer.alloc(32).fill(Buffer.from(sdk.config.secret))
@@ -46,12 +47,17 @@ function callbackFor (sdk) {
   }
 }
 
+function isSharedPort (port, server) {
+  return port === server.port || (Boolean(server.httpsEnabled) && port === server.httpsPort)
+}
+
 function createListener (port, server) {
-  const shared = port === server.port
+  const shared = isSharedPort(port, server)
   const app = shared ? server.app : express()
+  if (!shared) app.disable('x-powered-by')
   const routes = new Map()
   const parseBody = express.raw({ type: () => true, limit: '2mb', inflate: false })
-  app.use((req, res, next) => {
+  const dispatch = (req, res, next) => {
     const route = routes.get(req.get('x-bot-appid'))
     if (!route || req.path !== route.path) return next()
     if (req.method !== 'POST') return res.sendStatus(405)
@@ -59,8 +65,13 @@ function createListener (port, server) {
       if (error) return res.sendStatus(error.status || 400)
       route.handle(req, res)
     })
-  })
-  const listener = { routes }
+  }
+  if (shared && typeof server.addMiddleware === 'function') {
+    server.addMiddleware(dispatch)
+  } else {
+    app.use(dispatch)
+  }
+  const listener = { routes, shared }
   if (!shared) {
     listener.ready = new Promise((resolve, reject) => {
       listener.http = app.listen(port, server.host, resolve)
@@ -76,19 +87,28 @@ export async function listenWebhook (sdk, server) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Webhook 端口无效')
   if (typeof path !== 'string' || !/^\/[^?#\s]+$/.test(path)) throw new Error('Webhook 路径无效')
   const handle = callbackFor(sdk)
-  if (!listeners.has(port)) listeners.set(port, createListener(port, server))
-  const listener = listeners.get(port)
-  try {
-    await listener.ready
-  } catch (error) {
-    listeners.delete(port)
-    throw error
+  const shared = isSharedPort(port, server)
+  let listener
+  if (shared) {
+    if (!sharedListeners.has(server.app)) sharedListeners.set(server.app, createListener(port, server))
+    listener = sharedListeners.get(server.app)
+  } else {
+    if (!listeners.has(port)) listeners.set(port, createListener(port, server))
+    listener = listeners.get(port)
+    try {
+      await listener.ready
+    } catch (error) {
+      listeners.delete(port)
+      throw error
+    }
   }
   if (listener.routes.has(appid)) throw new Error('该 AppID 已注册 Webhook')
   listener.routes.set(appid, { path, handle })
+  if (listener.shared) server.addSkipAuth?.(path)
   return () => {
     if (listener.routes.get(appid)?.handle !== handle) return
     listener.routes.delete(appid)
+    if (listener.shared) server.removeSkipAuth?.(path)
     if (!listener.routes.size && listener.http) {
       listener.http.close()
       listeners.delete(port)

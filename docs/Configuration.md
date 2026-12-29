@@ -17,14 +17,33 @@
 
 ### 1. `Config-Server.yaml`（HTTP 与 WebSocket 服务）
 
-控制插件内置的 HTTP 临时文件服务、反向 WebSocket 接入端口以及可选的正向 OneBot WebSocket 客户端。
+控制插件内置的 HTTP / HTTPS 服务、鉴权与回环保护、结构化脱敏日志、受控临时文件服务、健康检查（`GET /health`）、反向 WebSocket 接入端口以及可选的正向 OneBot WebSocket 客户端。
 
 ```yaml
 host: 127.0.0.1      # HTTP 和 WebSocket 监听地址，默认仅限本机
 port: 2955           # HTTP 与 WebSocket 共用端口
 baseIP: 0.0.0.0      # 临时文件服务主机 IP 或域名（与 baseUrl 二选一）
 baseUrl:             # 临时文件公网访问根地址（优先于 baseIP），例如 https://bot.example.com
-InvalidTime: 30      # 临时文件有效期（秒），QQBot 等使用
+InvalidTime: 30      # 临时文件有效期（秒），到期同步清理内存与磁盘文件
+FileMaxTimes: 0      # 临时文件最大下载次数，0 表示不限制（仅按有效期过期）
+
+auth:
+  token: ""                      # 全局鉴权令牌，支持 Authorization: Bearer <token> 与 ?access_token=<token>
+  headers: {}                    # 可选自定义鉴权请求头（键值对，如 { X-Api-Key: "secret" }）
+  allowLoopbackWithoutAuth: true # 未配置鉴权时是否仅允许本机回环直连
+
+https:
+  enable: false      # 是否启用内置 HTTPS / WSS 服务（与 HTTP 共用路由与 WebSocket 升级）
+  port: 2956         # HTTPS 监听端口；与 port 相同时仅启动 HTTPS
+  key: ""            # TLS 私钥文件路径（PEM）
+  cert: ""           # TLS 证书文件路径（PEM）
+
+log:
+  enable: true       # 是否输出 HTTP / WebSocket 结构化脱敏日志
+  level: info        # 访问日志级别：debug | info | mark | warn | error
+  pretty: true       # 是否按多行缩进格式化 JSON 日志（false 为紧凑单行）
+  quietPaths:        # 静默路径（常规 2xx/3xx 访问不输出日志）
+    - /health
 
 Client:              # 可选：正向 OneBot v11 WebSocket 客户端
   qq:                # 连接的机器人 QQ 号（纯数字）
@@ -34,12 +53,23 @@ Client:              # 可选：正向 OneBot v11 WebSocket 客户端
 
 | 字段 | 说明 | 生效方式 |
 | --- | --- | --- |
-| `host` | 监听地址。默认 `127.0.0.1` 仅允许本机连接；跨主机接入（如手机端 Shamrock、远程 OneBot 客户端）需改为 `0.0.0.0` 并配置防火墙或反向代理 | 重启生效 |
-| `port` | HTTP 与 WebSocket 共用端口，默认 `2955`。反向 WS 路径为 `/OneBotv11`（兼容旧路径 `/LLOneBot`、`/LagrangeCore`） | 重启生效 |
-| `baseUrl` | 临时文件服务公网根地址（含 `http://` 或 `https://`），插件会在末尾拼接 `/api/File/<文件名>`。设置后优先于 `baseIP` | 重启生效 |
-| `baseIP` | 未设置 `baseUrl` 时，按 `http://<baseIP>:<port>/api/File/<文件名>` 生成地址。注意 `0.0.0.0` 不能作为公网取图地址 | 重启生效 |
-| `InvalidTime` | 临时文件生成后的有效秒数，默认 `30` | 热更新 |
+| `host` | 监听地址。默认 `127.0.0.1` 仅允许本机连接；跨主机接入需改为 `0.0.0.0` 并配置 `auth` 鉴权与防火墙 | 重启生效 |
+| `port` | HTTP 与 WebSocket 共用端口，默认 `2955`。反向 WS 路径为 `/OneBotv11` | 重启生效 |
+| `baseUrl` | 临时文件服务公网根地址（含 `http://` 或 `https://`），插件会在末尾拼接 `/api/File/<随机文件名>`。设置后优先于 `baseIP` | 热更新 |
+| `baseIP` | 未设置 `baseUrl` 时，按 `http://<baseIP>:<port>/api/File/<随机文件名>` 生成地址（仅 HTTPS 同端口时使用 `https://`）。注意 `0.0.0.0` 不能作为公网取图地址 | 热更新 |
+| `InvalidTime` | 临时文件生成后的有效秒数，默认 `30`；到期后同步清理内存记录与磁盘文件 | 热更新 |
+| `FileMaxTimes` | 临时文件允许下载的最大次数，默认 `0`（不限制）；达到上限后立即失效并删盘 | 热更新 |
+| `auth.token` | 全局鉴权令牌，采用恒定时间校验；支持 `Authorization: Bearer <token>` 与 `?access_token=<token>`。配置后本机与远程均须携带凭据 | 热更新 |
+| `auth.headers` | 可选自定义鉴权请求头映射（需同时匹配全部配置项）；与 `auth.token` 均配置时满足任一方式即可通过 | 热更新 |
+| `auth.allowLoopbackWithoutAuth` | 默认 `true`：未配置 `token` 与 `headers` 时仅允许本机回环直连，非回环或反代透传的外部请求一律返回 `401 Unauthorized`；设为 `false` 则未配鉴权时拒绝全部受保护访问 | 热更新 |
+| `https.*` | 可选内置 HTTPS / WSS 服务，复用同一套 Express 路由与 WebSocket 升级逻辑；`key` 与 `cert` 填写 PEM 文件路径 | 重启生效 |
+| `log.*` | 结构化访问与 WS 生命周期日志，默认多行缩进格式化输出（`pretty: true`），自动将 `authorization`、`cookie`、`access_token`、`token`、`key`、`x-signature-*` 及自定义鉴权头脱敏为 `[REDACTED]`；`quietPaths` 默认静默 `/health` | 热更新 |
 | `Client.*` | 主动连接外部 OneBot v11 正向 WS 服务端；`qq` 与 `ws` 同时配置时启用，断开后每 5 秒自动重连 | 重启生效 |
+
+> [!NOTE]
+> - 服务内置轻量健康检查接口 `GET /health`（返回 `{ "ok": true, "uptime": <秒> }`），默认跳过全局鉴权并列入 `log.quietPaths`。
+> - 受控临时文件路由 `GET /api/File/:name` 校验文件名防路径穿越、仅放行未过期且未达次数上限的临时文件，并统一附加 `X-Content-Type-Options: nosniff` 且禁用 `X-Powered-By`；文件名采用 16 字节随机 hex 防猜测。
+> - QQBot Webhook 复用主服务端口时会自动加入鉴权豁免列表，由自身 Ed25519 验签保护。
 
 ---
 
@@ -138,7 +168,7 @@ Telegram:
 安装 `Guoba-Plugin` 后，可在锅巴后台的 **Lain-plugin** 页面按分区管理常用配置：
 
 1. **全局与标准输入**：标准输入开关/昵称、定时清理 Cron、渲染缩放、QQBot DAU 开关、链接白名单。
-2. **HTTP 与 WebSocket**：监听地址与端口、临时文件地址与有效期、正向 OneBot WS 连接目标。
+2. **HTTP 与 WebSocket**：监听地址与端口、临时文件地址/有效期/最大访问次数、结构化访问日志开关与级别、内置 HTTPS 开关与端口、正向 OneBot WS 连接目标。
 3. **QQBot**：全局小按钮开关，以及按已有 AppID 编辑小按钮、按钮优先级、Markdown 模式与模板参数、前缀转换。
 4. **KOOK、Discord 与 Telegram**：全局自动连接、卡片/按钮开关，以及按账号子表单（展示序号/名称/UIN，支持逐账号设置「跟随全局 / 开启 / 关闭」）、Discord 正反向代理、Telegram 正反向代理与图片宽高阈值。
 5. **独立 ICQQ**：自动连接、并行登录、全局签名地址、掉线重连策略及按 QQ 号子表单（修改设备、版本与单账号自动连接，不回显密码）。
@@ -146,7 +176,7 @@ Telegram:
 ### 使用规则与安全边界
 
 - **仅向可信管理员开放**：修改 `Server.host` 可能暴露服务到公网；修改正向 WS 或 Discord / Telegram 代理/反代地址可能导致凭据发往目标服务器。
-- **密钥与账号增删仅限本机或主人私聊**：锅巴表单不回显也不保存 `secret`、Bot `token` 或含用户名/密码的代理地址。QQBot、KOOK、Discord、Telegram 子表单只能编辑已存在的账号，增删行不会增删机器人账号。
+- **密钥与账号增删仅限本机或主人私聊**：锅巴表单不回显也不保存 `secret`、Bot `token`、含用户名/密码的代理地址，以及 `Config-Server.yaml` 中的 `auth.token`、`auth.headers`、`Client.token` 和 TLS 私钥/证书路径（`https.key` / `https.cert`）。QQBot、KOOK、Discord、Telegram 子表单只能编辑已存在的账号，增删行不会增删机器人账号。
 - **空值不清除**：在文本框留空提交不会清空原配置；清空 URL、白名单列表、带认证代理或删除账号请直接编辑本机 YAML 文件。
 - **特殊下拉项行为**：
   - QQBot 小按钮选择「跟随全局」会移除该账号的 `smallbtn` 覆盖项。

@@ -2,9 +2,6 @@
 
 `Lain-plugin` 通过 **OneBot v11**（`e.adapter === 'OneBotv11'`）统一支持反向 WebSocket 与正向 WebSocket 客户端，适用于 NapCat、LLOneBot、Lagrange.OneBot、ws-plugin 等遵循 OneBot v11 协议的实现端。
 
-> [!NOTE]
-> 原独立的 `LLOneBot` 与 `LagrangeCore` 适配器已并入 `OneBotv11`。旧的反向 WebSocket 路径 `/LLOneBot` 和 `/LagrangeCore` 仍作为兼容别名映射到 `OneBotv11`，既有客户端无需修改配置即可继续连接。
-
 [反向 WebSocket 接入](#反向-websocket-接入) · [正向 WebSocket 客户端](#正向-websocket-客户端) · [跨主机连接说明](#跨主机连接说明) · [注意事项](#注意事项)
 
 ## 反向 WebSocket 接入
@@ -17,17 +14,28 @@
 ws://127.0.0.1:2955/OneBotv11
 ```
 
-兼容旧路径（均由 `OneBotv11` 处理）：
-- `ws://127.0.0.1:2955/LLOneBot`
-- `ws://127.0.0.1:2955/LagrangeCore`
-
 地址结构说明：
-- `ws://`：固定协议头（经由 TLS 反向代理暴露到公网时客户端填写 `wss://`）。
+- `ws://`：明文 WebSocket 协议头（启用内置 `https` 或经由 TLS 反向代理暴露到公网时客户端填写 `wss://`）。
 - `127.0.0.1`：本机地址；若协议端与 Miao-Yunzai 不在同一台主机，请改为服务器 IP 或域名，并参考下方[跨主机连接说明](#跨主机连接说明)。
-- `:2955`：对应 `Config-Server.yaml` 中的 `port`，修改端口后重启云崽并同步修改客户端地址。
-- `/OneBotv11`（或兼容路径 `/LLOneBot`、`/LagrangeCore`）：区分大小写，不可省略。
+- `:2955`：对应 `Config-Server.yaml` 中的 `port`（若启用内置 HTTPS 且配置了独立端口，则填 `https.port`，默认 `2956`），修改端口后重启云崽并同步修改客户端地址。
+- `/OneBotv11`：区分大小写，不可省略；支持附带查询参数（如 `?access_token=<token>`）。未知路径握手会返回 `HTTP/1.1 404 Not Found`，鉴权失败会返回 `HTTP/1.1 401 Unauthorized`。
 
 连接建立且收到 `lifecycle` 元事件后，适配器会自动拉取好友列表、群列表与群成员信息并注册 `Bot[<QQ号>]`。
+
+### 鉴权与回环保护
+
+反向 WebSocket 与受保护的 HTTP 路径共用 `Config-Server.yaml` 的 `auth` 配置：
+
+```yaml
+auth:
+  token: "your-strong-secret"    # 支持 Authorization: Bearer <token> 或 ?access_token=<token>
+  headers: {}                    # 可选自定义鉴权头，如 { X-Api-Key: "another-secret" }
+  allowLoopbackWithoutAuth: true # 未配置鉴权时仅允许本机回环直连
+```
+
+- **未配置 `auth.token` 与 `auth.headers` 时**：默认仅允许本机回环直连（`127.0.0.1` / `::1`）；来自非回环地址或经反代透传的外部请求会被直接拒绝并返回 `401 Unauthorized`。
+- **配置 `auth.token` 后**：协议端可通过 `Authorization: Bearer <token>` 请求头或在连接地址末尾拼接 `?access_token=<token>` 进行校验（服务端使用恒定时间比对，并在日志中自动将凭据脱敏为 `[REDACTED]`）。
+- **配置 `auth.headers` 后**：请求携带全部配置的自定义头且值一致时也可通过鉴权。
 
 ## 正向 WebSocket 客户端
 
@@ -50,11 +58,12 @@ Client:
 
 ## 跨主机连接说明
 
-插件默认 `host: 127.0.0.1`，仅接受本机连接。如果 OneBot 实现端部署在另一台设备或 Docker 容器中：
+插件默认 `host: 127.0.0.1`，仅接受本机连接；即使改为 `0.0.0.0`，未配置 `auth` 时也默认只放行本机回环直连。如果 OneBot 实现端部署在另一台设备或 Docker 容器中：
 
-1. 将 `plugins/Lain-plugin/config/config/Config-Server.yaml` 中的 `host` 改为 `0.0.0.0`（或内网网卡 IP），然后重启云崽。
-2. 放行对应端口（默认 `2955`）的防火墙规则，或通过 Nginx / Caddy 反向代理并限制来源 IP。
-3. 请勿在无访问控制的情况下将未鉴权的反向 WS 端口直接暴露到公网。
+1. 在 `plugins/Lain-plugin/config/config/Config-Server.yaml` 中配置强随机 `auth.token`（或 `auth.headers`），并将 `host` 改为 `0.0.0.0`（或内网网卡 IP），然后重启云崽。
+2. 在 OneBot 协议端同步配置 `access_token`（`Authorization: Bearer <token>` 或 `?access_token=<token>`）。
+3. 放行对应端口（默认 `2955`）的防火墙规则，或通过内置 `https` / Nginx / Caddy 提供 `wss://` 加密传输并限制来源 IP。
+4. 请勿在无鉴权或明文公网环境中直接暴露反向 WS 端口。
 
 ## 注意事项
 

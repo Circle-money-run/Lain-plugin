@@ -48,7 +48,7 @@ pnpm install -P
 
 ## 适配器总览
 
-HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Config-Server.yaml` 修改）。原 `LLOneBot` 与 `LagrangeCore` 适配器已并入 `OneBotv11`，旧反向 WS 路径 `/LLOneBot` 与 `/LagrangeCore` 自动路由至 `OneBotv11`。
+HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Config-Server.yaml` 修改），内置鉴权与本机回环保护、结构化脱敏日志、受控临时文件服务（随机文件名、真过期清理与次数限制）、`/health` 健康检查与可选内置 HTTPS / WSS。反向 WebSocket 统一使用 `/OneBotv11` 路径接入。
 
 | 平台 / 协议 | `e.adapter` 标识 | 接入方式 | 默认连接地址 / 配置文件 | 文档 |
 | --- | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Con
 
 | 文件 | 用途 |
 | --- | --- |
-| `Config-Server.yaml` | HTTP/WS 监听地址与端口、临时文件公网地址与有效期、正向 OneBot WS 客户端 |
+| `Config-Server.yaml` | HTTP/HTTPS 与 WS 监听端口、鉴权与回环保护、脱敏日志、临时文件公网地址/有效期/次数、正向 OneBot WS 客户端 |
 | `Config-Adapter.yaml` | 标准输入开关与昵称 |
 | `Config-other.yaml` | 定时清理 Cron、QQBot DAU 统计开关、URL 白名单、渲染缩放比例 |
 | `Config-QQGuild.yaml` | QQ 频道图片压缩参数、二维码撤回时间、频道与子频道黑白名单 |
