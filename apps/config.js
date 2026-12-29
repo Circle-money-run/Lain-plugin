@@ -2,6 +2,15 @@
 import YAML from '../model/YamlHandler.js'
 import common from '../lib/common/common.js'
 import Cfg from '../lib/config/config.js'
+import { modeFor } from '../adapter/QQBot/markdown.js'
+
+const modeCommand = /^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:(\d+)\s*[:：]\s*)?(auto|raw|template|legacy|[0-4])\s*$/i
+const templateCommand = /^#QQ(?:群|Bot|频道)设置(?:MD|markdown)\s*(?:(\d+)\s*[:：]\s*)?(\d{9}_\d{10})\s*$/i
+
+function markdownMode (markdown = {}) {
+  return modeFor(markdown, [], {}) ?? `type ${markdown.type ?? 0}`
+}
+
 // Webhook 模式的默认配置值
 const DEFAULT_WEBHOOK_PORT = 8080; // 默认 webhook 端口
 const DEFAULT_WEBHOOK_PATH = '/qqbot/webhook'; // 选择一个合适的默认路径
@@ -36,7 +45,7 @@ export class adapter extends plugin {
           permission: 'master'
         },
         {
-          reg: /^#QQ(群|Bot|频道)(MD|markdown) ?(\d+:)?[01234]{1}$/i,
+          reg: modeCommand,
           fnc: 'type',
           permission: 'master'
         },
@@ -164,7 +173,7 @@ export class adapter extends plugin {
       } else {
           baseInfo += ` (Websocket)`
       }
-      list.push(baseInfo);
+      list.push(`${baseInfo}，Markdown 模式: ${markdownMode(i.markdown ?? {})}`)
 
     })
 
@@ -202,109 +211,44 @@ ${i.appid}:
     // return await this.reply(`QQ群、频道账号列表：\n${list.join('\n')}\n\n共 ${list.length} 个账号`);
   }
 
-  /** 设置模板ID (无需为 webhook 支持做更改) */
   async markdown () {
-    // ... (保持现有逻辑，但添加一些健壮性检查)
-    if (!/\d{9}_\d{10}/.test(this.e.msg) && !/:\d{9}_\d{10}/.test(this.e.msg)) {
-       // 同时检查 `appid:markdownid` 的格式
-       // 简单的检查，更精确的需要拆分后判断
-       if (!this.e.msg.includes(':')) {
-            return await this.reply('Markdown ID 格式错误。应为 纯数字ID 或 appid:纯数字ID', true);
-       }
-    }
-    // 进一步处理 msg (下面的代码已包含)
-
-    let msg = this.e.msg.replace(/^#QQ(群|Bot|频道)设置(MD|markdown)/i, '').replace(/：/g, ':').trim().split(':')
-    const cfg = new YAML(lain._pathCfg + '/token.yaml')
-    let val = cfg.get('token')
-    if (!val) return await this.reply('无法加载 token 配置文件。', true);
-
-    let target_appid = '';
-    let markdown_id = '';
-
-    // 解析命令参数
-    if (msg.length === 1) { // 格式: #QQ...设置MD <markdown_id>
-        if (this.e?.adapter !== 'QQBot') return await this.reply('在非QQBot适配器环境下设置当前Bot的MD模板需要指定AppID: #QQ...设置MD <appid>:<markdown_id>', true);
-        target_appid = this.e.self_id;
-        markdown_id = msg[0];
-    } else if (msg.length === 2) { // 格式: #QQ...设置MD <appid>:<markdown_id>
-        target_appid = msg[0];
-        markdown_id = msg[1];
-        // 验证 markdown_id 格式 (简单示例)
-        if (!/^\d{9}_\d{10}$/.test(markdown_id)) {
-             return await this.reply('Markdown ID 格式错误，应为 9位数字_10位数字', true);
-        }
-    } else {
-        return await this.reply('格式错误! 请使用 #QQ...设置MD [appid:]<markdown_id>', true, { at: true })
-    }
-
-    // 检查目标 AppID 是否存在
-    if (!val[target_appid]) {
-        return await this.reply(`不存在 AppID 为 ${target_appid} 的 Bot 配置!`, true, { at: true })
-    }
-    // 确保 markdown 对象存在
-    if (!val[target_appid].markdown) {
-        val[target_appid].markdown = {};
-    }
-
-    // 设置 Markdown ID
-    val[target_appid].markdown.id = markdown_id;
-    // 如果当前类型为 0 (未设置或禁用)，在设置 ID 时自动设为类型 1 (普通文本模板)
-    if (val[target_appid].markdown.type == 0) {
-        val[target_appid].markdown.type = 1;
-    }
-
-    /** 保存配置 */
-    cfg.set('token', val)
-
-    return await this.reply(`AppID ${target_appid} 的 Markdown 模板 ID 修改成功~ (当前类型: ${val[target_appid].markdown.type})`, true, { at: true })
+    const match = this.e.msg.match(templateCommand)
+    if (!match) return this.reply('格式错误，请使用 #QQBot设置MD [AppID:]模板ID（9位数字_10位数字）', true)
+    return this.updateMarkdown(match, true)
   }
 
-  /** 切换模板类型 (无需为 webhook 支持做更改) */
   async type () {
-    // ... (保持现有逻辑，但添加一些健壮性检查)
-    let msg = this.e.msg.replace(/^#QQ(群|Bot|频道)(MD|markdown)/i, '').replace(/：/g, ':').trim().split(':')
+    const match = this.e.msg.match(modeCommand)
+    if (!match) return this.reply('请使用 #QQBotMD [AppID:]模式（auto、raw、template、legacy 或 0-4）', true)
+    return this.updateMarkdown(match, false)
+  }
+
+  async updateMarkdown ([, appid, value], setTemplate) {
+    if (!appid && this.e.adapter === 'QQBot') appid = this.e.self_id
+    if (!/^\d+$/.test(appid)) return this.reply('请在参数前指定 AppID，例如 AppID:参数', true)
+
     const cfg = new YAML(lain._pathCfg + '/token.yaml')
-    let val = cfg.get('token')
-    if (!val) return await this.reply('无法加载 token 配置文件。', true);
+    const tokens = cfg.get('token')
+    if (!tokens) return this.reply('无法加载 token 配置文件。', true)
+    if (!Object.hasOwn(tokens, appid) || !tokens[appid]) {
+      return this.reply(`不存在 AppID 为 ${appid} 的 Bot 配置!`, true)
+    }
 
-    let target_appid = '';
-    let md_type_str = '';
-
-    // 解析命令参数
-    if (msg.length == 1) { // 格式: #QQ...MD <type>
-        if (this.e?.adapter !== 'QQBot') return await this.reply('在非QQBot适配器环境下设置当前Bot的MD类型需要指定AppID: #QQ...MD <appid>:<type>', true);
-        target_appid = this.e.self_id;
-        md_type_str = msg[0];
-    } else if (msg.length == 2) { // 格式: #QQ...MD <appid>:<type>
-        target_appid = msg[0];
-        md_type_str = msg[1];
+    const markdown = { ...tokens[appid].markdown }
+    if (setTemplate) {
+      markdown.id = value
+      // 仅旧数字配置沿用设置模板后自动启用类型 1 的行为。
+      if (!modeFor(markdown, [], {}) && markdown.type == 0) markdown.type = 1
+    } else if (/^[0-4]$/.test(value)) {
+      markdown.type = Number(value)
+      delete markdown.mode
     } else {
-        return await this.reply('格式错误! 请使用 #QQ...MD [appid:]<type (0-4)>', true, { at: true })
+      markdown.mode = value.toLowerCase()
     }
-
-    // 验证类型值
-    const md_type = Number(md_type_str);
-    if (isNaN(md_type) || md_type < 0 || md_type > 4) {
-       return await this.reply('Markdown 类型错误，请输入 0 到 4 之间的数字。\n0: 关闭, 1: 普通文本, 2: 内嵌图文, 3: 独立图文, 4: 纯图片', true, { at: true })
-    }
-
-    // 检查目标 AppID 是否存在
-    if (!val[target_appid]) {
-        return await this.reply(`不存在 AppID 为 ${target_appid} 的 Bot 配置!`, true, { at: true })
-    }
-    // 确保 markdown 对象存在
-    if (!val[target_appid].markdown) {
-        val[target_appid].markdown = {};
-    }
-
-    // 设置 Markdown 类型
-    val[target_appid].markdown.type = md_type;
-
-    /** 保存配置 */
-    cfg.set('token', val)
-
-    return await this.reply(`AppID ${target_appid} 的 Markdown 模板类型修改为 ${md_type} 成功~`, true, { at: true })
+    tokens[appid] = { ...tokens[appid], markdown }
+    cfg.set('token', tokens)
+    const action = setTemplate ? '模板 ID 已更新' : '模式已更新'
+    return this.reply(`AppID ${appid} 的 Markdown ${action}，当前模式: ${markdownMode(markdown)}`, true, { at: true })
   }
 
   /** 其他设置 (无需为 webhook 支持做更改) */

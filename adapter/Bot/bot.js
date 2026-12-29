@@ -1,3 +1,4 @@
+import { buttons } from '../QQBot/buttons.js'
 import sizeOf from 'image-size'
 import QrCode from 'qrcode'
 import get_urls from 'get-urls'
@@ -401,74 +402,14 @@ Bot.getUrls = function (url, exclude = []) {
  * @param {number} [line=3] - 按钮的行数。
  * @returns {Array} button - 返回包含按钮信息的数组。
  */
-Bot.Button = function (list, line = 3) {
-  let id = 0
-  let index = 1
-  let arr = []
-  let button = []
-
-  for (let i of list) {
-    /** 处理用户id */
-    if (i.list && i.list.length) {
-      const list = []
-      i.list.forEach(p => {
-        p = p.split('-')
-        p = p[1] || p[0]
-        list.push(p)
-      })
-      i.list = list
-    }
-    /** 支持一维和二维数组表示按钮 */
-    if (Array.isArray(i)) {
-      button.push(...Bot.Button(i, 10))
-    } else {
-      if (typeof i.permission === 'string') {
-        if (i.permission === 'xxx') {
-          i.list = []
-        } else {
-          const openid = i.permission.split('-')
-          i.list = [openid[1] || openid[0]]
-        }
-        i.permission = false
-      }
-      /** 构造单个按钮 */
-      let Button = {
-        id: String(id),
-        render_data: {
-          label: i.text || i.label || i.link,
-          style: Number(i.style) ?? 1,
-          visited_label: i.text || i.label || i.link
-        },
-        action: {
-          type: i.type || (i.link ? 0 : 2),
-          reply: i.reply || false,
-          permission: i.permission || {
-            type: (i.admin && 1) || (i.list && '0') || (i.role && 3) || 2,
-            specify_user_ids: i.list || [],
-            specify_role_ids: i.role || []
-          },
-          data: i.data || i.input || i.callback || i.link || i.text || i.label,
-          enter: i.send || i.enter || 'callback' in i || false,
-          unsupport_tips: i.tips || 'err'
-        }
-      }
-      if (i.QQBot) {
-        if (i.QQBot.render_data) Object.assign(Button.render_data, i.QQBot.render_data)
-        if (i.QQBot.action) Object.assign(Button.action, i.QQBot.action)
-      }
-      arr.push(Button)
-      if (index % line == 0 || index == list.length) {
-        button.push({
-          type: 'button',
-          buttons: arr
-        })
-        arr = []
-      }
-    }
-    id++
-    index++
-  }
-  return button
+Bot.Button = buttons
+if (globalThis.segment && Object.isExtensible(segment)) {
+  segment.button ??= buttons
+  segment.markdown ??= data => typeof data === 'string' ? { type: 'markdown', content: data } : { ...data, type: 'markdown' }
+  segment.keyboard ??= data => ({ ...data, type: 'keyboard' })
+  segment.qqbotcmd ??= (label, input, enter = false, reply = false) => ({ type: 'qqbot-cmd', label, input, enter, reply })
+  segment.qqbotat ??= qq => ({ type: 'at', qq })
+  segment.qqbotMode ??= (mode, data) => Object.assign([data].flat(), { markdownMode: mode })
 }
 
 /** 转换文本中的URL为图片 */

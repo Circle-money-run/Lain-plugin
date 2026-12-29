@@ -32,17 +32,17 @@ export const helpList = [
       {
         "icon": 3,
         "title": "#QQBot账号",
-        "desc": "查看机器人"
+        "desc": "查看机器人及连接、Markdown 模式"
       },
       {
         "icon": 6,
         "title": "#QQBot设置MD",
-        "desc": "机器人ID:模板ID"
+        "desc": "[AppID:]模板ID，保留字符串模式"
       },
       {
         "icon": 8,
-        "title": "#QQBotMD 2",
-        "desc": "0=关闭 1=全局 2=仅正则 3=与内容分离"
+        "title": "#QQBotMD [AppID:]模式",
+        "desc": "auto/raw/template/legacy，或 0-4 切回数字模式；当前 QQBot 可省略 AppID"
       },
       {
         "icon": 25,

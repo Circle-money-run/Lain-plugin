@@ -23,7 +23,9 @@ export function makeEvent (data, id) {
   event.uin = id
   event.adapter = Bot[id].adapter
   Object.defineProperty(event, 'bot', { value: Bot[id], configurable: true })
-  if (typeof data.reply === 'function' && data.sub_type === 'action') event.replyAction = data.reply.bind(data)
+  if (typeof data.reply === 'function' && data.sub_type === 'action') {
+    event.replyAction = guardReply(data, event.bot.config.markdown?.ackTimeout)
+  }
   return event
 }
 
@@ -37,4 +39,18 @@ export function noticeTime (data) {
   const value = data.timestamp || data.time || data.raw?.d?.timestamp
   const seconds = Number(value) || Date.parse(value) / 1000
   return Math.floor((seconds > 1e12 ? seconds / 1000 : seconds) || Date.now() / 1000)
+}
+
+export function guardReply (data, timeout) {
+  let pending, timer
+  const reply = (...args) => {
+    clearTimeout(timer)
+    pending ??= Promise.resolve().then(() => data.reply(...args))
+    return pending
+  }
+  if ([11, 12].includes(data.type) && Number.isFinite(timeout) && timeout > 0) {
+    timer = setTimeout(() => reply(0).catch(error => data.bot.logger.warn(error.message)), Math.min(timeout, 2500))
+    timer.unref()
+  }
+  return reply
 }
