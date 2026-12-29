@@ -1,0 +1,135 @@
+name: Release From Tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要生成或补发 Release 的标签名（例如 v1.8.0，留空则取最新 v* 标签）'
+        required: false
+        type: string
+      update_existing:
+        description: '若该标签的 Release 已存在，是否覆盖更新正文'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve tag and extract changelog
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process')
+          const fs = require('node:fs')
+
+          const eventName = process.env.EVENT_NAME
+          let tag = eventName === 'workflow_dispatch'
+            ? (process.env.INPUT_TAG || '').trim()
+            : (process.env.REF_NAME || '').trim()
+
+          if (!tag) {
+            const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { encoding: 'utf8' })
+              .split(/\r?\n/)
+              .map(s => s.trim())
+              .filter(Boolean)
+            tag = tags[0] || ''
+          }
+
+          if (!/^v[0-9A-Za-z._-]+$/.test(tag)) {
+            console.error(`无效的标签名: ${tag || '(空)'}`)
+            process.exit(1)
+          }
+
+          try {
+            execFileSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { stdio: 'ignore' })
+          } catch {
+            console.error(`仓库中不存在标签: ${tag}`)
+            process.exit(1)
+          }
+
+          const version = tag.replace(/^v/, '')
+          let changelog = ''
+          try {
+            changelog = execFileSync('git', ['show', `${tag}:CHANGELOG.md`], { encoding: 'utf8' })
+          } catch {
+            if (fs.existsSync('CHANGELOG.md')) changelog = fs.readFileSync('CHANGELOG.md', 'utf8')
+          }
+
+          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          const headingRe = new RegExp(`^##\\s+(?:\\[${escaped}\\]|v?${escaped})(?:\\b|\\(|\\s|$)`, 'm')
+          const match = headingRe.exec(changelog)
+          let notes = ''
+          if (match) {
+            const rest = changelog.slice(match.index)
+            const lines = rest.split(/\r?\n/)
+            const bodyLines = []
+            for (let i = 1; i < lines.length; i++) {
+              if (/^##\s+/.test(lines[i])) break
+              bodyLines.push(lines[i])
+            }
+            notes = bodyLines.join('\n').trim()
+          }
+
+          const hasNotes = Boolean(notes)
+          if (hasNotes) {
+            fs.writeFileSync('/tmp/release-notes.md', `${notes}\n`, 'utf8')
+          }
+
+          const isPrerelease = tag.includes('-') ? 'true' : 'false'
+          const out = [
+            `tag=${tag}`,
+            `has_notes=${hasNotes ? 'true' : 'false'}`,
+            `prerelease=${isPrerelease}`
+          ].join('\n') + '\n'
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, out, 'utf8')
+          console.log(`Resolved tag=${tag}, has_notes=${hasNotes}, prerelease=${isPrerelease}`)
+          EOF
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          HAS_NOTES: ${{ steps.meta.outputs.has_notes }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          UPDATE_EXISTING: ${{ inputs.update_existing }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$UPDATE_EXISTING" = "true" ]; then
+              if [ "$HAS_NOTES" = "true" ]; then
+                gh release edit "$TAG" --title "$TAG" --notes-file /tmp/release-notes.md
+              else
+                echo "Release $TAG 已存在且未找到 CHANGELOG 对应段落，跳过覆盖。"
+              fi
+            else
+              echo "Release $TAG 已存在，跳过创建。"
+            fi
+            exit 0
+          fi
+
+          args=(release create "$TAG" --title "$TAG")
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          if [ "$HAS_NOTES" = "true" ]; then
+            args+=(--notes-file /tmp/release-notes.md)
+          else
+            args+=(--generate-notes)
+          fi
+          gh "${args[@]}"
