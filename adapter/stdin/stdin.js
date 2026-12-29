@@ -56,6 +56,7 @@ export default async function stdin () {
   rl.on('SIGINT', () => { rl.close(); process.exit() })
 
   rl.on('line', input => {
+    common.info(uin, `收到输入：${input}`)
     const text = input.trim()
     if (text) Bot.emit('message', msg(text))
   })
