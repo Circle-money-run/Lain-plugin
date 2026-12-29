@@ -11,7 +11,7 @@ default:
     mode: websocket                       # websocket 或 webhook，与上面的 model 分开设置
     port: 8080                            # Webhook 本地端口
     path: /qqbot/webhook                  # Webhook 回调路径
-    newapi: false                         # 使用新版 OpenAPI 域名 api.bot.qq.com
+    newapi: true                          # 默认使用新版 OpenAPI 域名 api.bot.qq.com
     intents: []                           # WebSocket 额外订阅，Webhook 事件在平台勾选
     maxRetry: 10                          # 重连次数
     # smallbtn: true                      # 账号覆盖，false 强制关闭，删除后跟随全局

@@ -111,6 +111,7 @@ export default class QQSDK {
       appid: this.id,
       model,
       mode: config.mode || 'websocket',
+      newapi: config.newapi ?? true,
       other: { Prefix: true, ...config.other },
       button: { priority: 'custom', ...config.button },
       markdown: { type: 0, ...config.markdown },

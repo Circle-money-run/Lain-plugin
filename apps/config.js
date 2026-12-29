@@ -73,7 +73,7 @@ export class adapter extends plugin {
       mode: 'websocket', // 默认连接模式
       port: DEFAULT_WEBHOOK_PORT, // 默认 webhook 端口
       path: DEFAULT_WEBHOOK_PATH, // 默认 webhook 路径
-      newapi: false,
+      newapi: true,
       intents: [],
       // --- 其他设置 ---
       markdown: {
