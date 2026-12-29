@@ -1,10 +1,30 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
-import moment from 'moment'
 import schedule from 'node-schedule'
+import _ from 'lodash'
 import Cfg from '../lib/config/config.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
-import _ from 'lodash'
+import {
+  archiveStaleDAU,
+  computeAverageDAU,
+  createEmptyDAU,
+  getNowDate,
+  loadYesterdayDAU
+} from '../model/dau.js'
+
+let dauScheduleRegistered = false
+function ensureDAUSchedule () {
+  if (dauScheduleRegistered) return
+  dauScheduleRegistered = true
+  const rule = new schedule.RecurrenceRule()
+  rule.tz = 'Asia/Shanghai'
+  rule.hour = 0
+  rule.minute = 0
+  rule.second = 0
+  schedule.scheduleJob(rule, () => {
+    if (Cfg.Other.QQBotdau) archiveStaleDAU()
+  })
+}
 
 export class QQBotDAU extends plugin {
   constructor () {
@@ -19,17 +39,33 @@ export class QQBotDAU extends plugin {
         }
       ]
     })
-    // 每天零点清除DAU统计并保存到文件
-    schedule.scheduleJob('0 0 0 * * ?', () => {
-      if (Cfg.Other.QQBotdau) this.Task()
-    })
+    ensureDAUSchedule()
   }
 
   async DAUStat () {
-    const pro = this.e.msg.includes('pro')
-    const uin = this.e.msg.replace(/^#QQBotDAU(pro)?/i, '').trim() || this.e.self_id
+    const pro = /^#QQBotDAUpro/i.test(this.e.msg.trim())
+    const explicitUin = this.e.msg.replace(/^#QQBotDAU(pro)?/i, '').trim()
+    const uin = String(explicitUin || this.e.self_id)
+    if (!Cfg.Other.QQBotdau) {
+      await this.reply('当前未开启 QQBot DAU 统计，请在 Config-other.yaml 中开启 QQBotdau', true)
+      return true
+    }
+
+    const today = getNowDate()
+    if (!lain.DAU) lain.DAU = {}
+    if (lain.DAU[uin]?.time && lain.DAU[uin].time < today) {
+      archiveStaleDAU()
+      lain.DAU[uin] = await this.getDAU(uin)
+    } else if (!lain.DAU[uin] && (this.e.adapter === 'QQBot' || Bot[uin]?.adapter === 'QQBot')) {
+      lain.DAU[uin] = await this.getDAU(uin)
+    }
+
     const dau = lain.DAU[uin]
-    if (!dau) return false
+    if (!dau) {
+      await this.reply(`未找到账号 ${uin} 的 QQBot DAU 数据，请确认 AppID 或在 QQBot 会话中使用`, true)
+      return true
+    }
+
     const msg = [
       dau.time,
       `上行消息量: ${dau.msg_count}`,
@@ -38,169 +74,139 @@ export class QQBotDAU extends plugin {
       `上行消息群数: ${dau.group_count}`,
       ''
     ]
-    const path = join(process.cwd(), 'data', 'QQBotDAU', uin)
-    const today = moment().format('YYYY-MM-DD')
-    const yearMonth = moment(today).format('YYYY-MM')
-    // 昨日DAU
-    try {
-      let data = JSON.parse(fs.readFileSync(join(path, `${yearMonth}.json`), 'utf8'))
-      data = data.filter(v => moment(v.time).isSame(moment(today).subtract(1, 'days')))[0]
-      msg.push(...[
-        data.time,
-        `上行消息量: ${data.msg_count}`,
-        `下行消息量: ${data.send_count}`,
-        `上行消息人数: ${data.user_count}`,
-        `上行消息群数: ${data.group_count}`
-      ])
-    } catch (error) { }
 
-    let totalDAU = {
-      user_count: 0,
-      group_count: 0,
-      msg_count: 0,
-      send_count: 0
+    const baseDir = join(process.cwd(), 'data', 'QQBotDAU')
+    const path = join(baseDir, uin)
+
+    // 昨日 DAU
+    const yesterday = loadYesterdayDAU(uin, today, baseDir)
+    if (yesterday) {
+      msg.push(
+        yesterday.time,
+        `上行消息量: ${yesterday.msg_count}`,
+        `下行消息量: ${yesterday.send_count}`,
+        `上行消息人数: ${yesterday.user_count}`,
+        `上行消息群数: ${yesterday.group_count}`,
+        ''
+      )
     }
-    let day_count = 0
-    try {
-      let days30 = [yearMonth, moment(yearMonth).subtract(1, 'months').format('YYYY-MM')]
-      let dayDau = _.map(days30, v => {
-        let file = join(path, `${v}.json`)
-        return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')).reverse() : []
-      })
-      dayDau = _.take(_.flatten(dayDau), 30)
-      day_count = dayDau.length
-      _.each(totalDAU, (v, k) => {
-        totalDAU[k] = _.floor(_.meanBy(dayDau, k))
-      })
-    } catch (error) { }
-    msg.push(...[
-      `最近${numToChinese[day_count] || day_count}天平均DAU`,
-      `上行消息量: ${totalDAU.msg_count}`,
-      `下行消息量: ${totalDAU.send_count}`,
-      `上行消息人数: ${totalDAU.user_count}`,
-      `上行消息群数: ${totalDAU.group_count}`
-    ])
+
+    const { dayCount, avg: totalDAU } = computeAverageDAU(uin, today, baseDir)
+    if (dayCount > 0) {
+      msg.push(
+        `最近${numToChinese[dayCount] || dayCount}天平均DAU`,
+        `上行消息量: ${totalDAU.msg_count}`,
+        `下行消息量: ${totalDAU.send_count}`,
+        `上行消息人数: ${totalDAU.user_count}`,
+        `上行消息群数: ${totalDAU.group_count}`
+      )
+    } else {
+      msg.push('暂无历史归档数据（次日零点后统计平均DAU）')
+    }
 
     if (pro) {
-      if (!fs.existsSync(path)) return false
-      let daus = fs.readdirSync(path)
-      if (_.isEmpty(daus)) return false
-      let data = _.fromPairs(daus.map(v => [v.replace('.json', ''), JSON.parse(fs.readFileSync(`${path}/${v}`))]))
-      // 月度统计
-      _.each(data, (v, k) => {
-        let coldata = []
-        let linedata = []
+      const monthRaw = {}
+      if (fs.existsSync(path)) {
+        const files = fs.readdirSync(path).filter(f => f.endsWith('.json')).sort()
+        for (const file of files) {
+          try {
+            const parsed = JSON.parse(fs.readFileSync(join(path, file), 'utf8'))
+            if (Array.isArray(parsed) && parsed.length) {
+              monthRaw[file.replace('.json', '')] = parsed
+            }
+          } catch {}
+        }
+      }
+
+      // 将当日实时 DAU 合并到对应月份，保证首日（尚无历史归档文件）也能正常出图
+      const curMonth = String(dau.time || today).slice(0, 7)
+      const todayEntry = {
+        user_count: Number(dau.user_count) || 0,
+        group_count: Number(dau.group_count) || 0,
+        msg_count: Number(dau.msg_count) || 0,
+        send_count: Number(dau.send_count) || 0,
+        time: dau.time || today
+      }
+      const existing = Array.isArray(monthRaw[curMonth]) ? monthRaw[curMonth].filter(item => item?.time !== todayEntry.time) : []
+      existing.push(todayEntry)
+      existing.sort((a, b) => String(a.time).localeCompare(String(b.time)))
+      monthRaw[curMonth] = existing
+
+      const data = {}
+      _.each(monthRaw, (v, k) => {
+        const coldata = []
+        const linedata = []
         _.each(v, day => {
-          let user = {
-            name: '上行消息人数',
-            count: day.user_count,
-            time: day.time
-          }
-          let group = {
-            name: '上行消息群数',
-            count: day.group_count,
-            time: day.time
-          }
-          let msg = {
-            linename: '上行消息量',
-            linecount: day.msg_count,
-            time: day.time
-          }
-          let send = {
-            linename: '下行消息量',
-            linecount: day.send_count,
-            time: day.time
-          }
-          coldata.push(user, group)
-          linedata.push(msg, send)
+          coldata.push(
+            { name: '上行消息人数', count: Number(day.user_count) || 0, time: day.time },
+            { name: '上行消息群数', count: Number(day.group_count) || 0, time: day.time }
+          )
+          linedata.push(
+            { linename: '上行消息量', linecount: Number(day.msg_count) || 0, time: day.time },
+            { linename: '下行消息量', linecount: Number(day.send_count) || 0, time: day.time }
+          )
         })
         data[k] = [linedata, coldata]
       })
 
-      totalDAU.days = numToChinese[day_count] || day_count
-      let renderdata = {
+      totalDAU.days = numToChinese[dayCount] || dayCount
+      totalDAU.title = dayCount > 0 ? `最近${totalDAU.days}日平均DAU` : '暂无历史平均DAU'
+      const renderdata = {
+        saveId: uin,
         daus: JSON.stringify(data),
         totalDAU,
         todayDAU: dau,
-        monthly: _.keys(data).reverse(),
-        nickname: Bot[uin].nickname,
-        avatar: Bot[uin].avatar,
+        monthly: _.keys(data).sort().reverse(),
+        nickname: Bot[uin]?.nickname || uin,
+        avatar: Bot[uin]?.avatar || '',
         tplFile: `${process.cwd()}/plugins/Lain-plugin/resources/DAU/index.html`,
         pluResPath: `${process.cwd()}/plugins/Lain-plugin/resources/DAU`,
         _res_Path: `${process.cwd()}/plugins/genshin/resources/`
       }
-      let img = await puppeteer.screenshot('DAU', renderdata)
-      if (img) this.reply(img)
+      try {
+        const img = await puppeteer.screenshot('DAU', renderdata)
+        if (img) {
+          await this.reply(img)
+          return true
+        }
+      } catch (error) {
+        logger.error('[Lain-plugin] 渲染 QQBotDAUpro 图表失败：', error?.message || error)
+      }
+      await this.reply(`图表渲染失败，已回退文本统计：\n${msg.join('\n')}`, true)
       return true
     }
-    this.reply(msg.join('\n'), true)
+
+    await this.reply(msg.join('\n'), true)
+    return true
   }
 
-  async getDAU () {
-    const uin = this.e.self_id
-    const time = this.getNowDate()
-    const msg_count = (await redis.get(`QQBotDAU:msg_count:${uin}`)) || 0
-    const send_count = (await redis.get(`QQBotDAU:send_count:${uin}`)) || 0
-    let data = await redis.get(`QQBotDAU:${uin}`)
+  async getDAU (uin = this.e.self_id) {
+    const id = String(uin)
+    const time = getNowDate()
+    const msg_count = Number(await redis.get(`QQBotDAU:msg_count:${id}`)) || 0
+    const send_count = Number(await redis.get(`QQBotDAU:send_count:${id}`)) || 0
+    let data = await redis.get(`QQBotDAU:${id}`)
     if (data) {
       data = JSON.parse(data)
-      data.msg_count = Number(msg_count)
-      data.send_count = Number(send_count)
-      data.time = time
-      return data
-    } else {
-      return {
-        user_count: 0, // 上行消息人数
-        group_count: 0, // 上行消息群数
-        msg_count, // 上行消息量
-        send_count, // 下行消息量
-        user_cache: {},
-        group_cache: {},
-        time
+      if (!data.time || data.time === time) {
+        data.msg_count = msg_count
+        data.send_count = send_count
+        data.time = time
+        return data
       }
     }
+    return createEmptyDAU(time)
   }
 
   getNowDate () {
-    const date = new Date()
-    const dtf = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
-    const [{ value: month }, , { value: day }, , { value: year }] = dtf.formatToParts(date)
-    return `${year}-${month}-${day}`
+    return getNowDate()
   }
 
   Task () {
-    const yearMonth = moment().format('YYYY-MM')
-    /** 根目录路径 */
-    const path = process.cwd() + '/data/QQBotDAU'
-    /** 根目录不存在则创建 */
-    if (!fs.existsSync(path)) fs.mkdirSync(path)
-    for (const key in lain.DAU) {
-      try {
-        /** 跳过小于今天的 格式：2024-02-08 */
-        const time = this.getNowDate()
-        if (lain.DAU[key].time >= time) continue
-
-        /** 继续检测文件夹 */
-        if (!fs.existsSync(path + `/${key}`)) fs.mkdirSync(path + `/${key}`)
-        /** 删除掉多余的键值 */
-        delete lain.DAU[key].user_cache
-        delete lain.DAU[key].group_cache
-        /** json文件路径 */
-        let filePath = path + `/${key}/${yearMonth}.json`
-        /** 存在则解析，不存在则赋值为空数组 */
-        const file = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf8')) : []
-        file.push(lain.DAU[key])
-        /** 写入 */
-        fs.writeFile(filePath, JSON.stringify(file, '', '\t'), 'utf-8', () => { })
-        delete lain.DAU[key]
-      } catch (error) {
-        logger.error('保存DAU数据出错,key: ' + key, error)
-      }
-    }
+    archiveStaleDAU()
   }
 }
 
-// 硬核
 const numToChinese = {
   1: '一',
   2: '二',

@@ -11,6 +11,7 @@ import Yaml from 'yaml'
 import MiaoCfg from '../../../../lib/config/config.js'
 import sizeOf from 'image-size'
 import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
+import { archiveDAUEntry, createEmptyDAU, getNowDate, secondsUntilMidnight } from '../../model/dau.js'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
 import Button from './plugins.js'
@@ -1111,46 +1112,51 @@ export default class adapterQQBot {
 
   /** 获取日期 */
   getNowDate() {
-    const date = new Date()
-    const dtf = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
-    const [{ value: month }, , { value: day }, , { value: year }] = dtf.formatToParts(date)
-    return `${year}-${month}-${day}`
+    return getNowDate()
   }
 
   /** 初始化 */
   async getDAU() {
     const time = this.getNowDate()
-    const msg_count = (await redis.get(`QQBotDAU:msg_count:${this.id}`)) || 0
-    const send_count = (await redis.get(`QQBotDAU:send_count:${this.id}`)) || 0
+    const msg_count = Number(await redis.get(`QQBotDAU:msg_count:${this.id}`)) || 0
+    const send_count = Number(await redis.get(`QQBotDAU:send_count:${this.id}`)) || 0
     let data = await redis.get(`QQBotDAU:${this.id}`)
     if (data) {
       data = JSON.parse(data)
-      data.msg_count = Number(msg_count)
-      data.send_count = Number(send_count)
-      data.time = time
-      return data
-    } else {
-      return {
-        user_count: 0, // 上行消息人数
-        group_count: 0, // 上行消息群数
-        msg_count, // 上行消息量
-        send_count, // 下行消息量
-        user_cache: {},
-        group_cache: {},
-        time
+      if (!data.time || data.time === time) {
+        data.msg_count = msg_count
+        data.send_count = send_count
+        data.time = time
+        return data
       }
+      archiveDAUEntry(this.id, {
+        ...data,
+        msg_count: msg_count || Number(data.msg_count) || 0,
+        send_count: send_count || Number(data.send_count) || 0
+      })
     }
+    return createEmptyDAU(time)
+  }
+
+  async ensureTodayDAU() {
+    const today = this.getNowDate()
+    if (!lain.DAU[this.id]) {
+      lain.DAU[this.id] = await this.getDAU()
+    } else if (lain.DAU[this.id].time && lain.DAU[this.id].time < today) {
+      archiveDAUEntry(this.id, lain.DAU[this.id])
+      lain.DAU[this.id] = createEmptyDAU(today)
+    }
+    return lain.DAU[this.id]
   }
 
   /** dau统计 */
   async dau() {
     try {
       if (!Cfg.Other.QQBotdau) return
-      if (!lain.DAU[this.id]) lain.DAU[this.id] = await this.getDAU()
-      lain.DAU[this.id].send_count++
-      const time = moment(Date.now()).add(1, 'days').format('YYYY-MM-DD 00:00:00')
-      const EX = Math.round((new Date(time).getTime() - new Date().getTime()) / 1000)
-      redis.set(`QQBotDAU:send_count:${this.id}`, lain.DAU[this.id].send_count * 1, { EX })
+      const current = await this.ensureTodayDAU()
+      current.send_count++
+      const EX = secondsUntilMidnight()
+      redis.set(`QQBotDAU:send_count:${this.id}`, current.send_count * 1, { EX })
     } catch (error) {
       logger.error(error)
     }
@@ -1160,11 +1166,10 @@ export default class adapterQQBot {
   async send_count() {
     try {
       if (!Cfg.Other.QQBotdau) return
-      if (!lain.DAU[this.id]) lain.DAU[this.id] = await this.getDAU()
-      lain.DAU[this.id].send_count++
-      const time = moment(Date.now()).add(1, 'days').format('YYYY-MM-DD 00:00:00')
-      const EX = Math.round((new Date(time).getTime() - new Date().getTime()) / 1000)
-      redis.set(`QQBotDAU:send_count:${this.id}`, lain.DAU[this.id].send_count * 1, { EX })
+      const current = await this.ensureTodayDAU()
+      current.send_count++
+      const EX = secondsUntilMidnight()
+      redis.set(`QQBotDAU:send_count:${this.id}`, current.send_count * 1, { EX })
     } catch (error) {
       logger.error(error)
     }
@@ -1175,22 +1180,21 @@ export default class adapterQQBot {
     try {
       if (!Cfg.Other.QQBotdau) return
       let needSetRedis = false
-      if (!lain.DAU[this.id]) lain.DAU[this.id] = await this.getDAU()
-      lain.DAU[this.id].msg_count++
-      if (data.group_id && !lain.DAU[this.id].group_cache[data.group_id]) {
-        lain.DAU[this.id].group_cache[data.group_id] = 1
-        lain.DAU[this.id].group_count++
+      const current = await this.ensureTodayDAU()
+      current.msg_count++
+      if (data.group_id && !current.group_cache[data.group_id]) {
+        current.group_cache[data.group_id] = 1
+        current.group_count++
         needSetRedis = true
       }
-      if (data.user_id && !lain.DAU[this.id].user_cache[data.user_id]) {
-        lain.DAU[this.id].user_cache[data.user_id] = 1
-        lain.DAU[this.id].user_count++
+      if (data.user_id && !current.user_cache[data.user_id]) {
+        current.user_cache[data.user_id] = 1
+        current.user_count++
         needSetRedis = true
       }
-      const time = moment(Date.now()).add(1, 'days').format('YYYY-MM-DD 00:00:00')
-      const EX = Math.round((new Date(time).getTime() - new Date().getTime()) / 1000)
-      if (needSetRedis) redis.set(`QQBotDAU:${this.id}`, JSON.stringify(lain.DAU[this.id]), { EX })
-      redis.set(`QQBotDAU:msg_count:${this.id}`, lain.DAU[this.id].msg_count * 1, { EX })
+      const EX = secondsUntilMidnight()
+      if (needSetRedis) redis.set(`QQBotDAU:${this.id}`, JSON.stringify(current), { EX })
+      redis.set(`QQBotDAU:msg_count:${this.id}`, current.msg_count * 1, { EX })
     } catch (error) {
       logger.error(error)
     }
