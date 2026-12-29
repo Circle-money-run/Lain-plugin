@@ -32,7 +32,7 @@ function userInfo (user = {}) {
 export function createBot (me, client, config, stop, warn, active) {
   const self_id = key(me.id)
   const { apk, version } = Bot.lain?.adapter?.Telegram || {
-    apk: { display: 'Telegram Bot API', version: 'native' },
+    apk: { display: 'Telegram Bot API', version: 'native', ver: 'native' },
     version: { id: 'Telegram', name: 'Telegram', version: '1.0.0' }
   }
   const callbacks = new Map()
