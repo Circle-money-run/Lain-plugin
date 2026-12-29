@@ -105,11 +105,15 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 </blockquote></details>
 
+KOOK 与 Discord 共用本机 `config/config/Account.yaml`（[默认模板](config/defSet/Account.yaml)），顶层分别为 `Kook` 和 `Discord`，各自保留 `bot` 数组和开关，不影响 QQBot 或其他平台。首次启动若无此文件，仅按默认模板创建空账号列表；已有 `Account.yaml` 不会被覆盖。旧 `Kook.yaml`、`Discord.yaml` 不再读取、迁移或生成，需使用的账号请在新文件中手动配置。请妥善保护新旧文件，勿提交或分享。
+
+若账号配置无效，请检查本机 YAML、令牌（字符串）、长编号（加引号）及布尔开关，修复后重新启动。写入冲突时请重试；若进程异常退出留下 `Account.yaml.lock` 空目录，确认没有实例写入后再移除。离线测试：`node --test accounts.test.mjs kook.test.mjs`。
+
 <details><summary>KOOK</summary><blockquote>
  
  使用原生 [KOOK v3 HTTP](https://developer.kookapp.cn/doc/http) 和 [WebSocket](https://developer.kookapp.cn/doc/websocket)，无需 KOOK SDK。在开发者中心选择 WebSocket 接收事件并授予所需权限。建议使用 Node.js 22 或更新版本。
 
- 在插件本机 `config/config/Kook.yaml` 中配置，保留现有 `bot` 数组，每个账号一项，例如 `- { id: 1, name: "", uin: "", token: "替换为机器人令牌" }`。填写原始令牌，不加 `Bot ` 前缀；登录后自动回填 `name` 和 `uin`。不要在群聊、日志或截图中分享令牌。
+ 在插件本机 `Account.yaml` 的 `Kook` 节点中配置，保留现有 `bot` 数组，每个账号一项，例如 `- { id: 1, name: "", uin: "", token: "替换为机器人令牌" }`。填写原始令牌，不加 `Bot ` 前缀；登录后自动回填 `name` 和 `uin`。不要在群聊、日志或截图中分享令牌。
 
  主人私聊 `#kook状态列表` 查看配置顺序及连接状态，`#kook1上线`、`#kook1下线` 操作第一个账号，省略序号操作全部。`autoConnect` 控制启动登录；断线自动重连，手动下线停止重试。`sendCard`、`sendButton` 分别控制卡片和按钮，默认关闭，可用 `#kook开启卡片发送`、`#kook关闭按钮发送` 等即时切换。文件和按钮仍使用平台要求的卡片格式。
 
@@ -119,7 +123,22 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 <details><summary>Discord</summary><blockquote>
  
- #dc设置+token
+ 在本机 `Account.yaml` 的 `Discord` 节点中配置令牌，私聊 `#dc状态列表` 或 `#DC账号` 查看账号。
+
+ 主人私聊 `#DC代理 http://127.0.0.1:7890` 设置 HTTP(S) 正向代理，`#DC反代 https://dc.example.com` 设置 REST 反向代理（自动补 `/api`）。`#DC代理`、`#DC反代` 不带地址分别清除正向或全部反向配置。`#DC代理状态` 仅展示已配置项目；`#DC重连` 会重新连接所有配置的 Discord 账号，包括已下线的账号。也可重启生效。建议从其他适配器的主人私聊操作，含密码的代理请只在本机填写。**只使用自己控制或信任的反代服务**，REST 和网关会传递机器人凭据。
+
+```yaml
+Discord:
+  # 保留现有 bot、autoConnect、sendButton
+  proxy: ""
+  reverseProxy:
+    api: https://dc.example.com/api
+    gateway: wss://dc.example.com/gateway
+    cdn: https://dc.example.com/cdn
+    media: https://dc.example.com/media
+```
+
+ 未填写的反代项目使用官方地址。正向代理仅用于 Discord REST 和网关（含恢复连接），不更改其他适配器或外部下载器；同时配置时经正向代理访问反代。字符串 `reverseProxy` 仅改 REST，映射下的 `#DC反代 地址` 仅更新 `api`。网关使用与当前 SDK 版本配套的分片策略，依赖升级后需重新验证。
  
 </blockquote></details>
 
