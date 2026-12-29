@@ -324,7 +324,7 @@ if (sent?.message_id) {
 | --- | --- |
 | `e.bot.sendGroupMsg(groupId, msg)` | 群聊传群 ID，频道传含子频道的完整 ID。返回发送结果 |
 | `e.bot.sendPrivateMsg(userId, msg)` | QQBot 单聊主动发送。返回发送结果 |
-| `e.sendInputNotify(seconds)` | QQBot 单聊输入状态，时长以秒计，使用当前消息 ID |
+| `e.sendInputNotify(seconds = 30)` | QQBot 单聊输入状态，时长 1–60 秒（默认 30 秒），使用当前消息 ID 与随机 `msg_seq`，回复或用户再次发言后自动结束。单聊收到消息时默认自动触发（可在账号 `other.inputNotify` 中设为 `false`/`0` 关闭，或填 1–60 自定义秒数） |
 | `e.replyStream(text, { chunkSize, delay })` | QQBot 单聊流式回复。正文不能为空，分片字符数为正整数，间隔为非负毫秒数，默认 100 毫秒。返回含完整正文及消息 ID 的结果 |
 | `e.bot.sendPrivateMsg(groupId, userId, msg)` | QQGuild 使用来源频道与目标用户新建私信会话再发送。已有私信直接用 `e.reply(msg)` |
 

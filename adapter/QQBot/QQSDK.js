@@ -1,4 +1,5 @@
 import { Bot as QQBot } from '@windtrace/qq-group-bot'
+import { randomInt } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import Cfg from '../../../../lib/config/config.js'
 import { listenWebhook } from './webhook.js'
@@ -6,6 +7,22 @@ import { listenWebhook } from './webhook.js'
 class LainQQBot extends QQBot {
   seen = new Map()
   inFlight = new Map()
+
+  async sendFriendInputNotify (userId, inputType = 1, inputSecond = 30, msgId) {
+    const type = Number.isInteger(Number(inputType)) ? Number(inputType) : 1
+    const rawSecond = Number(inputSecond)
+    const second = Number.isFinite(rawSecond) && rawSecond > 0
+      ? Math.min(60, Math.max(1, Math.round(rawSecond)))
+      : 30
+    const payload = {
+      msg_type: 6,
+      msg_seq: randomInt(1, 1000000),
+      input_notify: { input_type: type, input_second: second }
+    }
+    if (msgId) payload.msg_id = msgId
+    const result = await this.request.post(`/v2/users/${userId}/messages`, payload)
+    return result.data?.ext_info || { ref_idx: '' }
+  }
 
   async sendPrivateStreamMessage (userId, text, source = {}, options = {}) {
     source = { ...(source || {}), ...(options || {}) }
@@ -207,7 +224,7 @@ export default class QQSDK {
       model,
       mode: config.mode || 'websocket',
       newapi: config.newapi ?? true,
-      other: { Prefix: true, ...config.other },
+      other: { Prefix: true, inputNotify: true, ...config.other },
       button: { priority: 'custom', ...config.button },
       markdown: { type: 0, ...config.markdown },
       removeAt: true,
@@ -275,3 +292,5 @@ export default class QQSDK {
     this.sdk = null
   }
 }
+
+export { LainQQBot }
