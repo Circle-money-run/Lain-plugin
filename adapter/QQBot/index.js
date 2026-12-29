@@ -1,3 +1,6 @@
+import { invalidate, isMedia, markdownImage } from './media.js'
+import { sceneButtons } from './buttons.js'
+import { buildMarkdown, deliver, explicitMarkdown, modeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
 import lodash from 'lodash'
@@ -85,7 +88,11 @@ export default class adapterQQBot {
       sendInputNotify: (userId, seconds, msgId) => this.sdk.sendFriendInputNotify(this.openId(userId), 1, seconds, msgId),
       uploadMediaImage: (file, name) => this.sdk.uploadMediaImage(file, name),
       getMediaImages: (cursor) => this.sdk.getMediaImages(cursor),
-      deleteMediaImage: (imageId) => this.sdk.deleteMediaImage(imageId)
+      deleteMediaImage: async imageId => {
+        const deleted = await this.sdk.deleteMediaImage(imageId)
+        if (deleted) invalidate(this.sdk, imageId)
+        return deleted
+      }
     }
     await Promise.all([this.gmlList('gl'), this.gmlList('fl')])
     /** 保存id到adapter */
@@ -477,7 +484,30 @@ export default class adapterQQBot {
 
   /** 转换message */
   async getQQBot(data, e) {
+    const config = e.bot.config.markdown || {}
+    let selected = modeFor(config, data, e)
     data = common.array(data)
+    if (data.some(i => i.type === 'image' && isMedia(i.url || i.file))) {
+      if (selected === 'legacy') throw new Error('qqbot-media:// 需要 Markdown 模式')
+      selected ??= 'raw'
+    }
+    if (!selected && data.some(i => i.type === 'qqbot-cmd')) selected = 'raw'
+    if (selected && selected !== 'legacy') {
+      if (data.some(i => i.type === 'text')) common.MsgTotal(this.id, 'QQBot').catch(() => {})
+      if (data.some(i => i.type === 'image')) common.MsgTotal(this.id, 'QQBot', 'image').catch(() => {})
+      return buildMarkdown(data, {
+        config, mode: selected, scene: e.group_id ? 'group' : 'private',
+        hook: Bot.QQBotMarkdown && ((content, scene) => Bot.QQBotMarkdown(e, content, scene)),
+        resolve: id => this.resolveId(id, e, 'user'), format: Bot.FormatFile,
+        image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e)),
+        invalidate: url => invalidate(this.sdk, url), rules: () => this.button(e),
+        other: async i => {
+          if (i.type === 'record') return this.getAudio(i.file)
+          if (['file', 'audio', 'video'].includes(i.type)) return { ...i, file: await Bot.FormatFile(i.url || i.file) }
+          return i
+        }
+      })
+    }
     let reply
     const button = []
     const text = []
@@ -490,7 +520,7 @@ export default class adapterQQBot {
       text.push(str)
       content.push(str)
     }
-    const mode = Number(e.bot.config.markdown.type)
+    const mode = selected === 'legacy' ? 0 : Number(config.type) || 0
     const addImage = async (file) => {
       if (!mode) {
         image.push({ type: 'image', file: await Bot.FormatFile(file) })
@@ -504,11 +534,12 @@ export default class adapterQQBot {
     for (const item of data) {
       const i = { ...item }
       switch (i.type) {
+        case 'qqbot-cmd':
         case 'text':
         case 'forward': {
-          const value = String(i.text ?? '').replaceAll('@everyone', 'everyone').trim()
+          const value = String(i.text ?? i.label ?? '').replaceAll('@everyone', 'everyone').trim()
           if (!value) break
-          if ([1, 4].includes(Number(e.bot.config.markdown.type))) {
+          if ([1, 4].includes(mode)) {
             for (const part of this.HandleURL(value)) {
               part.type === 'button' ? button.push(part) : addText(part.text || '')
             }
@@ -524,7 +555,7 @@ export default class adapterQQBot {
           const target = i.qq || i.id || i.user_id
           if (!target) break
           const userId = target === 'all' ? 'all' : await this.resolveId(target, e, 'user')
-          if (Number(e.bot.config.markdown.type)) {
+          if (mode) {
             addText(userId === 'all' ? '@everyone' : `<@${userId}>`)
           } else {
             message.push({ type: 'at', user_id: userId })
@@ -550,9 +581,8 @@ export default class adapterQQBot {
         case 'button':
           button.push(i)
           break
-        case 'ark':
         case 'markdown':
-          message.push(i)
+          message.push(explicitMarkdown(i))
           break
         default:
           message.push(i)
@@ -565,8 +595,8 @@ export default class adapterQQBot {
     if (image.length) common.MsgTotal(this.id, 'QQBot', 'image').catch(() => {})
 
     /** 浅拷贝一次消息为普通消息，用于模板发送失败重发 */
-    if (Number(e.bot.config.markdown.type)) {
-      const fallback = message.filter(item => !['markdown', 'button', 'keyboard'].includes(item.type))
+    if (mode) {
+      const fallback = []
       if (text.length) fallback.push({ type: 'text', text: text.join('') })
       if (image.length) fallback.push(image[0])
       if (fallback.length) normalMsg = [fallback, ...image.slice(1)]
@@ -659,7 +689,7 @@ export default class adapterQQBot {
         } catch {
           lain.warn(this.id, '自定义 Markdown 转换失败，改用普通消息')
         }
-        if (!Pieces.length && normalMsg.length) return { Pieces: normalMsg, reply, normalMsg: [] }
+        if (!Pieces.length && normalMsg.length) return { Pieces: [...message.map(i => [i]), ...normalMsg], reply }
         break
     }
 
@@ -679,7 +709,18 @@ export default class adapterQQBot {
     if (part.length) parts.push(part)
 
     /** 合并为一个数组 */
-    return { Pieces: [...parts, ...Pieces], reply, normalMsg }
+    const fallbacks = []
+    if ([1, 2, 4].includes(mode) && Pieces.length && Pieces.every(p => [p].flat().some(i => i.type === 'markdown'))) {
+      if (Pieces.length === 1) fallbacks[parts.length] = normalMsg
+      else if (mode !== 4 && Pieces.length === normalMsg.length) {
+        normalMsg.forEach((item, index) => { fallbacks[parts.length + index] = [[item].flat()] })
+      }
+    }
+    const output = [...parts, ...Pieces].map(piece => [piece].flat().map(i => {
+      if (i.type === 'markdown' && config.force_verify_image_resource === true) return { force_verify_image_resource: true, ...i }
+      return sceneButtons(i, e.group_id ? 'group' : 'private')
+    }))
+    return { Pieces: output, reply, fallbacks }
   }
 
   /** 处理图片 */
@@ -862,35 +903,26 @@ export default class adapterQQBot {
       message,
       msg: message.filter(item => item.type === 'text').map(item => item.text).join('').trim()
     }
-    const { Pieces, reply } = await this.getQQBot(data, event)
+    const plan = await this.getQQBot(data, event)
+    const { reply } = plan
     const target = await this.resolveId(id, event, type)
     const context = source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id })
-    let result
-    for (const piece of Pieces) {
+    const result = await deliver(plan, async piece => {
       const payload = reply ? [reply, ...[piece].flat()] : piece
-      result = group
+      const sent = group
         ? await this.sdk.sendGroupMessage(target, payload, context)
         : await this.sdk.sendPrivateMessage(target, payload, context)
       this.send_count()
-    }
+      return sent
+    })
     return this.returnResult(result)
   }
 
   async sendReplyMsg(e, msg, quote = false) {
     if (typeof msg === 'string' && msg.includes('歌曲分享失败：')) return false
-    const { Pieces, normalMsg, reply } = await this.getQQBot(msg, e)
-    const reference = reply || (quote && { type: 'reply', id: e.message_id })
-    let result
-    for (const [index, piece] of Pieces.entries()) {
-      try {
-        result = await this.sendMsg(e, piece, reference)
-      } catch (error) {
-        if (!normalMsg.length || ![piece].flat().some(item => item.type === 'markdown')) throw error
-        lain.warn(this.id, 'Markdown 发送失败，尝试普通消息')
-        for (const fallback of normalMsg.slice(index)) result = await this.sendMsg(e, fallback, reference)
-        break
-      }
-    }
+    const plan = await this.getQQBot(msg, e)
+    const reference = plan.reply || (quote && { type: 'reply', id: e.message_id })
+    const result = await deliver(plan, piece => this.sendMsg(e, piece, reference))
     return this.returnResult(result)
   }
 

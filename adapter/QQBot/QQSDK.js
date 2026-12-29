@@ -52,7 +52,7 @@ class LainQQBot extends QQBot {
     if (!packet || typeof packet !== 'object') return
     const data = packet.d
     if (!data || typeof data !== 'object') return
-    const eventId = packet.id || data.join_request_id || (type === 'INTERACTION_CREATE' && data.id)
+    const eventId = (type === 'INTERACTION_CREATE' && data.id) || packet.id || data.join_request_id
     const now = Date.now()
     if (eventId) {
       for (const [key, expiry] of this.seen) {
