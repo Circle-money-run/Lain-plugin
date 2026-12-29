@@ -1,3 +1,37 @@
+## [1.8.3](https://github.com/Circle-money-run/Lain-plugin/releases/tag/v1.8.3) (2026-12-29)
+
+### 新适配器与架构精简
+
+- 接入原生 Bot API **Telegram** 适配器，支持多账号、长轮询、HTTP(S) 正向代理与 API 反代、大图自动转文件发送及内联按钮交互，新增 [Telegram 接入文档](./docs/Telegram.md)。
+- 接入独立 **`@icqqjs/icqq`** 适配器，与本体 `icqq` 完全隔离，使用独立配置 `config/config/ICQQ.yaml` 与数据目录 `data/lain-icqq/<QQ>`；内置自定义协议配置 `data/device.json`、`qsign-device` 签名、指数退避重连及在线验证登录流程（`qverify.94278.top`），配套 `#ICQQ` 完整命令组、`#Lain(强制)重连ICQQ` 与 [ICQQ 接入文档](./docs/ICQQ.md)。
+- 移除已废弃的微信（`ComWeChat` / `WeXin`）、`Shamrock`、`LagrangeCore`、`LLOneBot` 适配器及相关资源、依赖与文档；统一由 **OneBot v11**（`/OneBotv11`）承接接入，迁移共享表情字典至 `model/face.js`。
+
+### HTTP / WebSocket 服务升级
+
+- 新增全局鉴权与本机回环保护：`auth.token` 采用恒定时间比对，同时兼容 `Authorization: Bearer <token>` 与 `?access_token=<token>`，支持自定义 `auth.headers`；未配置鉴权时默认仅允许本机回环直连，并校验 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 防止反代透传绕过。
+- 新增结构化脱敏访问与 WebSocket 生命周期日志（`log.enable`、`log.level`、`log.pretty`、`log.quietPaths`），自动将 `authorization`、`cookie`、`access_token`、`token`、`key`、`x-signature-*` 及自定义鉴权头脱敏为 `[REDACTED]`。
+- 用受控临时文件路由 `GET /api/File/:name` 替代裸静态目录：生成 16 字节随机 hex 文件名防猜测、拦截路径穿越、支持 `InvalidTime` 到期同步清理内存与磁盘文件及 `FileMaxTimes` 下载次数限制，统一附加 `X-Content-Type-Options: nosniff` 并禁用 `X-Powered-By`。
+- 新增免鉴权健康检查接口 `GET /health`；支持可选内置 **HTTPS / WSS** 服务（共用路由与 WS 升级，与 HTTP 同端口时仅启动 HTTPS）；兼容共享端口的 QQBot Webhook 自动豁免全局鉴权。
+
+### QQBot 与 QQ 频道
+
+- 单聊收到消息时默认自动触发“对方正在输入…”状态（账号级 `other.inputNotify` 默认开启 30 秒，支持填 `1–60` 自定义秒数或 `false` / `0` 关闭，支持热更新与锅巴开关）；覆写 `sendFriendInputNotify` 补充随机 `msg_seq` 与时长范围校验，避免续期冲突。
+- 兼容喵喵 `segment.button`，新增 6 种账号级按钮优先级策略（`custom` / `native` / `merge` / `customOnly` / `nativeOnly` / `off`）并支持热更新。
+- 修复原始图片走原生媒体素材上传逻辑、群管理接口与异步事件去重问题，修复 `token.yaml` 热重载异常并默认启用新版域名 `newapi: true`。
+- 修复私聊下 KOOK / Discord / Telegram 帮助菜单按钮超过 QQBot 5 行上限导致的发送失败（`40034029`）。
+
+### OneBot v11
+
+- 重构并升级多账号路由、RPC 调用封装（`rpc.js`）、消息段转换（`segments.js`）、好友/群请求管理、消息收发及群管理能力，并补充自动化回归测试。
+- 补齐 `member._info` 成员信息字段，修复 `message_type` 判断与多账号隔离问题。
+
+### 账号管理、锅巴面板与文档
+
+- 统一 KOOK（`#KO` / `#KOOK`）、Discord（`#DC`）、Telegram（`#TG`）大写命令与交互体验：默认自动连接、私聊添加先验后存、按序号删除、普通重连与强制重连、群聊查账号自动转私聊，支持按账号覆盖独立开关。
+- 锅巴配置面板全面支持分平台子表单（QQBot、KOOK、Discord、Telegram、ICQQ 与 HTTP/WS 服务）及安全增量保存，不回显也不覆盖本机令牌、密钥与证书路径。
+- 补齐 `config/config/*.yaml`、`Account.yaml`、`ICQQ.yaml` 文件热监听与脱敏变更日志；修复标准输入（`stdin`）在指令分发前记录每行输入日志。
+- 重写 [README.md](./README.md)、[配置总览](./docs/Configuration.md) 及各适配器文档；升级 `release-please` 至 v4 并新增 `v*` 标签自动生成 GitHub Release 工作流。
+
 ## [1.8.0](https://github.com/Circle-money-run/Lain-plugin/releases/tag/v1.8.0) (2026-12-29)
 
 ### 新功能与升级提示
