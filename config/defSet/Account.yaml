@@ -1,0 +1,13 @@
+# 每个平台的 bot 数组按上线序号排列，令牌请仅在本机填写。
+Kook:
+  bot: [] # 示例: [{ id: 1, name: "", uin: "", token: "" }]
+  autoConnect: true # 关闭后使用 #kook1上线
+  sendCard: false
+  sendButton: false
+
+Discord:
+  proxy: "" # HTTP(S) 正向代理，REST 与网关共用
+  reverseProxy: "" # REST 反代地址，或包含 api、gateway、cdn、media 的映射
+  bot: [] # 示例: [{ id: 1, name: "", uin: "", token: "" }]
+  autoConnect: false # 关闭后使用 #dc1上线
+  sendButton: false

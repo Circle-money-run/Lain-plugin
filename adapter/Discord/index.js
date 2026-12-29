@@ -2,6 +2,8 @@ import fs from "fs";
 import _ from "lodash";
 import path from "path";
 import YAML from "yaml";
+import { accounts } from "../../lib/config/accounts.js";
+import { transport } from "./proxy.js";
 import forward from "../../model/tool.js";
 import common from "../../lib/common/common.js";
 import Runtime from "../../../../lib/plugins/runtime.js";
@@ -53,13 +55,11 @@ const botIntents = [
  * Discord适配器
  */
 export default class Discord {
-    constructor() {
+    constructor(auto = true) {
         this.adapter = "Discord";
         this.botCfg = YAML.parse(fs.readFileSync(path.join(process.cwd(), 'config', 'config', 'bot.yaml'), 'utf8'));
-        this.cfgPath = path.join(process.cwd(), "plugins", "Lain-plugin", "config", "config", "Discord.yaml");
-
-        const cfg = YAML.parse(fs.readFileSync(this.cfgPath, "utf8"));
-        if (cfg.autoConnect) { this.autoConnect(); }
+        const cfg = accounts.read("Discord");
+        if (auto && cfg.autoConnect) { this.autoConnect().catch(() => common.error("Lain-plugin", "Discord自动连接失败")); }
     }
 
     /**
@@ -67,10 +67,10 @@ export default class Discord {
      * @returns boolean 连接成功返回true, 否则返回false.
      */
     async autoConnect() {
-        const cfg = YAML.parse(fs.readFileSync(this.cfgPath, "utf8"));
+        const cfg = accounts.read("Discord");
         if (!cfg.bot || cfg.bot.length === 0) {
             common.warn(`Lain-plugin`, "Discord配置文件中未找到bot配置");
-            common.info(`Lain-plugin`, `请使用 '#dc设置'+token 配置Discord`);
+            common.info(`Lain-plugin`, `请在本机 Account.yaml 配置Discord`);
             return false;
         }
         else {
@@ -90,42 +90,42 @@ export default class Discord {
      * @returns Boolean 连接成功返回true, 否则返回false.
      */
     async connect(token) {
-        this.bot = new Client({ intents: botIntents, partials: [Partials.Channel] });
-        await this.bot.login(token);
-        let botInfo;
-        await new Promise(resolve => {
-            this.bot.once("ready", () => {
-                botInfo = {
-                    id: this.bot.user.id,
-                    name: this.bot.user.username,
-                    displayName: this.bot.user.displayName,
-                    avatar: this.bot.user.avatarURL(),
-                    banner: this.bot.user.bannerURL(),
-                    mfa: this.bot.user.mfaEnabled,
-                    createAt: this.bot.user.createdTimestamp,
-                };
-                resolve();
-            })
-        });
+        let network, client;
+        try {
+            network = transport(accounts.read("Discord"));
+            client = new Client({ intents: botIntents, partials: [Partials.Channel], ...network.options });
+            client.on("error", () => common.error("Lain-plugin", "Discord客户端错误"));
+            client.on("shardError", () => common.error("Lain-plugin", "Discord网关连接失败"));
+            await client.login(token);
+            if (!client.isReady()) await new Promise(resolve => client.once("clientReady", resolve));
+        } catch {
+            await client?.destroy().catch(() => {});
+            await network?.close().catch(() => {});
+            common.error("Lain-plugin", "Discord连接失败，请检查本机账号和代理配置");
+            return false;
+        }
+        const id = `dc_${client.user.id}`;
+        if (Bot.adapter.includes(id)) {
+            await client.destroy();
+            await network.close();
+            return false;
+        }
 
-        if (!botInfo || _.isEmpty(botInfo)) { common.error(`Lain-plugin`, `Discord连接失败`); return false; }
+        common.info(id, `Discord适配器连接成功, 正在加载资源...`);
 
-        this.id = `dc_${botInfo.id}`;
-
-        common.info(this.id, `Discord适配器连接成功, 正在加载资源...`);
-
-        Bot[this.id] = {
-            ...this.bot,
+        Bot[id] = {
+            ...client,
             adapter: this.adapter,
-            sdk: this.bot,
-            stop: () => this.stop(this.id),
+            sdk: client,
+            stop: () => this.stop(id, network),
+            attachmentURL: network.attachment,
             bkn: 0,
-            uin: this.id,
-            tiny_id: this.id,
+            uin: id,
+            tiny_id: id,
 
             // 机器人信息
-            nickname: botInfo?.name || "Discord",
-            avatar: botInfo?.avatar || "https://www.svgrepo.com/show/331368/discord-v2.svg",
+            nickname: client.user.username || "Discord",
+            avatar: client.user.avatarURL() || "https://www.svgrepo.com/show/331368/discord-v2.svg",
             stat: { start_time: Date.now() / 1000, recv_msg_cnt: 0, send_msg_cnt: 0, send_img_cnt: 0 },
 
             // 机器人版本信息
@@ -139,68 +139,69 @@ export default class Discord {
             roles: new Map(),
 
             // 各种方法...
-            pickFriend: async (user_id) => await this.pickFriend(this.id, user_id),
+            pickFriend: async (user_id) => await this.pickFriend(id, user_id),
             get pickUser() { return this.pickFriend; },
 
-            pickGroup: (group_id) => this.pickGroup(this.id, group_id),
-            pickMember: (group_id, user_id) => this.pickMember(this.id, group_id, user_id),
+            pickGroup: (group_id) => this.pickGroup(id, group_id),
+            pickMember: (group_id, user_id) => this.pickMember(id, group_id, user_id),
 
-            getGroupMap: () => this.getGroupMap(this.id),
+            getGroupMap: () => this.getGroupMap(id),
 
-            readMsg: async () => common.recvMsg(this.id, "Discord", true),
-            MsgTotal: async (type) => common.MsgTotal(this.id, "Discord", type, true),
+            readMsg: async () => common.recvMsg(id, "Discord", true),
+            MsgTotal: async (type) => common.MsgTotal(id, "Discord", type, true),
         }
 
         // 注册适配器
-        if (!Bot?.adapter?.includes(String(this.id))) { Bot.adapter.push(String(this.id)); }
+        if (!Bot?.adapter?.includes(String(id))) { Bot.adapter.push(String(id)); }
 
         // 消息监听
-        this.bot.on("messageCreate", async data => {
-            const message = await this.toMiaoEvent(this.id, data);
+        client.on("messageCreate", async data => {
+            const message = await this.toMiaoEvent(id, data);
             if (message) { Bot.emit("message", message); }
             return true;
         });
 
         // 消息更新监听
-        this.bot.on("messageUpdate", async (oldData, newData) => {
-            const message = await this.messageUpdate(this.id, oldData, newData);
+        client.on("messageUpdate", async (oldData, newData) => {
+            const message = await this.messageUpdate(id, oldData, newData);
             if (message) { Bot.emit("message", message); }
             return true;
         });
 
         // 按钮回调监听
-        this.bot.on("interactionCreate", async data => {
+        client.on("interactionCreate", async data => {
             if (data.isButton()) {
-                const message = await this.ButtonCallback(this.id, data);
+                const message = await this.ButtonCallback(id, data);
                 if (message) { Bot.emit("message", message); }
             }
-            else { common.warn(this.id, `未知交互类型: ${data.type}`); }
+            else { common.warn(id, `未知交互类型: ${data.type}`); }
 
             return true;
         });
 
         // 加入群监听
-        this.bot.on("guildMemberAdd", async member => {
-            const event = await this.guildMemberAdd(this.id, member);
+        client.on("guildMemberAdd", async member => {
+            const event = await this.guildMemberAdd(id, member);
             if (event) { Bot.emit("notice", event); }
             return true;
         });
 
         // 加载各种资源(如果需要的话...)
         const startTime = Date.now();
-        await this.loadAllResources(this.id);
+        await this.loadAllResources(id);
         const endTime = Date.now();
 
         // 更新配置文件中的bot信息
-        const cfg = YAML.parse(fs.readFileSync(this.cfgPath, "utf8"));
-        const item = cfg.bot.find(item => item.token === token);
-        if (item) {
-            item.uin = this.id;
-            item.name = Bot[this.id].nickname;
-            fs.writeFileSync(this.cfgPath, YAML.stringify(cfg), "utf8");
-        }
+        try {
+            accounts.update("Discord", cfg => {
+                const item = cfg.bot.find(item => item.token === token);
+                if (!item) return false;
+                item.uin = id;
+                item.name = Bot[id].nickname;
+            });
+        } catch { common.warn(id, "Discord账号信息写入失败"); }
 
-        common.info(this.id, `Discord资源加载完毕, 用时: ${(endTime - startTime) / 1000}s`);
+        common.info(id, `Discord资源加载完毕, 用时: ${(endTime - startTime) / 1000}s`);
         return true;
     }
 
@@ -270,55 +271,56 @@ export default class Discord {
         // Attachments Message | Image Message | Video Message | Audio Message | File Message
         if (event?.attachments && event.attachments.size > 0) {
             Array.from(event.attachments.values()).forEach(attach => {
-                switch (attach.contentType.split('/').shift().toLowerCase()) {
+                const url = data.bot.attachmentURL(attach.url);
+                switch ((attach.contentType || "").split('/').shift().toLowerCase()) {
                     // 图片消息
                     case "image":
                         data.message.push({
                             type: "image",
-                            url: attach.url,
+                            url,
                             file: attach.name,
                             size: attach.size || 0,
                             height: attach.height || 0,
                             width: attach.width || 0,
                         });
-                        data.raw_message += `[图片](${attach.url})`;
+                        data.raw_message += `[图片](${url})`;
                         break;
 
                     // 视频消息
                     case "video":
                         data.message.push({
                             type: "video",
-                            url: attach.url,
+                            url,
                             file: attach.name,
                             size: attach.size || 0,
                             height: attach.height || 0,
                             width: attach.width || 0,
                         });
-                        data.raw_message += `[视频](${attach.url})`;
+                        data.raw_message += `[视频](${url})`;
                         break;
 
                     // 语音消息
                     case "audio":
                         data.message.push({
                             type: "record",
-                            url: attach.url,
+                            url,
                             file: attach.name,
                             size: attach.size || 0,
                             duration: attach.duration || 0,
                             waveform: attach.waveform || "",
                         });
-                        data.raw_message += `[语音](${attach.url})`;
+                        data.raw_message += `[语音](${url})`;
                         break;
 
                     // 文件消息(默认)
                     default:
                         data.message.push({
                             type: "file",
-                            url: attach.url,
+                            url,
                             file: attach.name,
                             size: attach.size || 0,
                         });
-                        data.raw_message += `[文件](${attach.url})`;
+                        data.raw_message += `[文件](${url})`;
                         break;
                 }
             });
@@ -355,10 +357,10 @@ export default class Discord {
                 data.message.push({ type: "text", text: event.content });
                 data.raw_message += event.content;
                 common.warn(id, `未知消息类型: ${event.type}`);
-                console.log(event);
                 break;
         }
 
+        const logText = messageLog(data.raw_message);
         const userName = event.author?.globalName || event.author?.username || "未知用户";
         data.sender.card = userName;
 
@@ -366,7 +368,7 @@ export default class Discord {
         if (!event.guildId) {
             data.message_type = "private";
             data.sub_type = "friend";
-            common.info(id, `<好友: ${userName}(${data.user_id})> -> ${data.raw_message}`);
+            common.info(id, `<好友: ${userName}(${data.user_id})> -> ${logText}`);
 
             data.friend = await this.pickFriend(id, data.user_id);
 
@@ -410,7 +412,7 @@ export default class Discord {
                 is_owner: groupInfo.owner === data.user_id || false,
                 avatar: event.author.avatarURL(),
             };
-            common.info(id, `<群: ${data.group_name}(${data.group_id})> <${userName}(${data.user_id})> -> ${data.raw_message}`);
+            common.info(id, `<群: ${data.group_name}(${data.group_id})> <${userName}(${data.user_id})> -> ${logText}`);
 
             data.group = this.pickGroup(id, data.group_id);
 
@@ -439,7 +441,7 @@ export default class Discord {
      * @returns {Object} | 返回构造好的消息对象
      */
     async toDiscordMessage(data, message, quote = false) {
-        const cfg = YAML.parse(fs.readFileSync(this.cfgPath, "utf8"));
+        const cfg = accounts.read("Discord");
         if (!Array.isArray(message)) { message = [message]; }
 
         let content = "";
@@ -713,7 +715,7 @@ export default class Discord {
     async messageUpdate(id, oldData, newData) {
         if (oldData.content === newData.content) { return false; }
 
-        common.info(id, `${oldData.author.username}(${oldData.author.id}) 更新了消息: ${oldData.content} -> ${newData.content}`);
+        common.info(id, `${oldData.author.username}(${oldData.author.id}) 更新了消息: ${messageLog(oldData.content)} -> ${messageLog(newData.content)}`);
 
         const event = Object.assign(newData);
         event.author = oldData.author;
@@ -1122,17 +1124,20 @@ export default class Discord {
      * @param {String} id 机器人id
      * @returns {Boolean} | 成功返回true, 否则返回false.
      */
-    async stop(id) {
+    async stop(id, network) {
         // 关闭机器人
         try {
             await Bot[id].sdk.destroy();
+            await network.close();
             
             // 注销适配器
             Bot.adapter = Bot.adapter.filter(item => item !== id);
 
+            delete Bot[id];
             common.info(id, `${id}下线成功`);
+            return true;
         } catch (error) {
-            common.error(id, `下线失败: ${error}`);
+            common.error(id, `下线失败`);
             return false;
         }
     }
@@ -1178,3 +1183,7 @@ function getUserInfo(id, user_id) {
 }
 
 common.info("Lain-plugin", "Discord适配器加载成功");
+
+function messageLog(text = "") {
+    return /#dc(?:设置|代理|反代)/i.test(text) ? "[Discord私密指令]" : String(text).replace(/(https?:\/\/[^\s?]+)\?[^\s)]*/gi, "$1");
+}

@@ -43,23 +43,25 @@ export class kookCfg extends plugin {
 
     async kookCfg (e) {
         if (!e.isMaster) return false
-        if (e.group_id || e.message_type !== 'private') return e.reply('请在本机 Kook.yaml 配置令牌，勿在群聊中发送')
+        if (e.group_id || e.message_type !== 'private') return e.reply('请在本机 Account.yaml 的 Kook 节点 配置令牌，勿在群聊中发送')
         const token = e.raw_message.replace(/^#kook设置/i, '').trim()
         if (!/^[!-~]+$/.test(token)) return e.reply('KOOK 令牌格式错误')
-        const cfg = kook.config()
-        if (cfg.bot.some(i => i.token === token)) return e.reply('该账号已配置')
-        cfg.bot.push({ id: cfg.bot.length + 1, name: '', uin: '', token })
-        kook.save(cfg)
+        let duplicate = false
+        kook.update(cfg => {
+            duplicate = cfg.bot.some(i => i.token === token)
+            if (duplicate) return false
+            cfg.bot.push({ id: cfg.bot.length + 1, name: '', uin: '', token })
+        })
+        if (duplicate) return e.reply('该账号已配置')
         await kook.connect(token)
         return e.reply(`KOOK 设置成功，状态：${kook.status(token)}`)
     }
 
     toggle (e, key, label) {
         if (!e.isMaster) return false
-        const cfg = kook.config()
-        cfg[key] = /开启|启用/.test(e.raw_message)
-        kook.save(cfg)
-        return e.reply(`KOOK${label}已${cfg[key] ? '开启' : '关闭'}${key === 'autoConnect' ? '，下次启动生效' : ''}`)
+        const enabled = /开启|启用/.test(e.raw_message)
+        kook.update(cfg => { cfg[key] = enabled })
+        return e.reply(`KOOK${label}已${enabled ? '开启' : '关闭'}${key === 'autoConnect' ? '，下次启动生效' : ''}`)
     }
 
     kookSendCard (e) { return this.toggle(e, 'sendCard', '卡片发送') }
@@ -72,7 +74,7 @@ export class kookCfg extends plugin {
     async change (e, online) {
         if (!e.isMaster) return false
         const { bot } = kook.config()
-        if (!bot.length) return e.reply('目前没有KOOK账号，请在本机 Kook.yaml 配置')
+        if (!bot.length) return e.reply('目前没有KOOK账号，请在本机 Account.yaml 的 Kook 节点 配置')
         const num = /^#kook(\d+)/i.exec(e.raw_message)?.[1]
         const accounts = num ? [bot[Number(num) - 1]] : bot
         if (!accounts[0]) return e.reply('序号错误')

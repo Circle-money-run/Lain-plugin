@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as tick } from 'node:timers/promises'
+import { AccountStore } from './lib/config/accounts.js'
 import Kook from './adapter/Kook/index.js'
 import { createAPI } from './adapter/Kook/protocol.js'
 import { buttons } from './adapter/QQBot/buttons.js'
@@ -51,8 +52,10 @@ function fixture (t, override) {
       default: return ok({ msg_id: `m${requests.length}`, nonce: body?.nonce })
     }
   }
-  const client = new Kook({ configPath: join(dir, 'Kook.yaml'), Socket, fetch, heartbeat: 100, pong: 20, backoff: 10 })
-  client.save({ autoConnect: true, bot: [{ token, id: 1 }] })
+  const accounts = new AccountStore(join(dir, 'Account.yaml'))
+  accounts.init()
+  const client = new Kook({ accounts, Socket, fetch, heartbeat: 100, pong: 20, backoff: 10 })
+  client.update(cfg => { cfg.bot = [{ token, id: 1 }] })
   t.after(async () => {
     await Promise.all([client.stop(token), client.stop('second')])
     rmSync(dir, { recursive: true })
@@ -114,7 +117,7 @@ test('real adapter: paged resources, ordered delivery, group replies, upload, re
 test('private cards, shared buttons, callback event, file, history, edits and notices', async t => {
   const { client, login, requests, sockets, events } = fixture(t)
   await login()
-  client.save({ ...client.config(), sendCard: true, sendButton: true })
+  client.update(cfg => { cfg.sendCard = cfg.sendButton = true })
   const [ws] = sockets
   const card = [{ modules: [{ type: 'container', elements: [{ type: 'image', src: 'pic' }] }, { type: 'file', src: 'doc' }] }]
   ws.packet(0, { ...group, channel_type: 'PERSON', type: 10, extra: {}, content: JSON.stringify(card) }, 1)
@@ -183,7 +186,7 @@ test('heartbeat, gap, pong timeout, resume ACK, server reset, stale frames and m
 
 test('two accounts are independent; rejected HELLO does not retry or leak credentials', async t => {
   const { client, sockets, warnings } = fixture(t)
-  client.save({ ...client.config(), bot: [{ token }, { token: 'second' }] })
+  client.update(cfg => { cfg.bot = [{ token }, { token: 'second' }] })
   const ready = client.autoConnect()
   await tick()
   sockets[0].packet(1, { code: 40101, message: token })

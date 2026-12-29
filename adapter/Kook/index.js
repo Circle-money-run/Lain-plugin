@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import YAML from 'yaml'
+import { accounts } from '../../lib/config/accounts.js'
 import { createAPI, Gateway } from './protocol.js'
 import { createBot } from './bot.js'
 
-const path = new URL('../../config/config/Kook.yaml', import.meta.url)
 const warn = text => globalThis.logger?.warn(`[KOOK] ${text}`)
 
 export default class Kook {
@@ -16,15 +14,11 @@ export default class Kook {
   }
 
   config () {
-    try {
-      const cfg = YAML.parse(fs.readFileSync(this.#options.configPath ?? path, 'utf8'))
-      if (Array.isArray(cfg?.bot)) return cfg
-    } catch {}
-    throw new Error('KOOK 配置读取失败')
+    return (this.#options.accounts ?? accounts).read('Kook')
   }
 
-  save (cfg) {
-    fs.writeFileSync(this.#options.configPath ?? path, YAML.stringify(cfg), { mode: 0o600 })
+  update (change) {
+    return (this.#options.accounts ?? accounts).update('Kook', change)
   }
 
   autoConnect () {
@@ -86,12 +80,11 @@ export default class Kook {
         Bot[bot.uin] = bot
         if (!Bot.adapter.includes(bot.uin)) Bot.adapter.push(bot.uin)
         try {
-          const cfg = this.config()
-          const item = cfg.bot.find(i => i.token === token)
-          if (item && (item.uin !== bot.uin || item.name !== bot.nickname)) {
+          this.update(cfg => {
+            const item = cfg.bot.find(i => i.token === token)
+            if (!item || (item.uin === bot.uin && item.name === bot.nickname)) return false
             Object.assign(item, { uin: bot.uin, name: bot.nickname })
-            this.save(cfg)
-          }
+          })
         } catch { warn('账号信息写入失败') }
         account.resolve(true)
         loading ??= load().catch(() => warn('资源加载失败')).finally(() => { loading = undefined })
