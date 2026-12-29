@@ -5,21 +5,17 @@
 {{/block}}
 
 {{block 'main'}}
-{{each changelogs ds idx}}
+<div class="cont-title current-version">当前版本 {{currentVersion}}</div>
+{{if !changelogs.length}}<div class="cont">暂无更新日志</div>{{/if}}
+{{each changelogs ds}}
 <div class="hydro-bg log-cont">
-  {{set v = ds.version }}
-  {{set isDev = v[v.length-1] === 'v'}}
-  <div class="cont {{isDev ? 'dev-cont': ''}}">
-    {{if idx === 0 }}
-    <div class="cont-title current-version">当前版本 {{v}}</div>
-    {{else}}
-    <div class="cont-title">{{name || '铃音'}}版本 {{v}}</div>
-    {{/if}}
+  <div class="cont">
+    <div class="cont-title">{{ds.version === '未发布' ? '' : name + ' 版本 '}}{{ds.version}}</div>
     <div class="cont-body">
       <ul class="log-ul">
         {{each ds.logs log}}
         <li>
-          <p>{{@log.title}}</p>
+          {{if log.title}}<p>{{log.title}}</p>{{/if}}
           {{if log.logs.length > 0}}
           <ul class="sub-log-ul">
             {{each log.logs ls}}
