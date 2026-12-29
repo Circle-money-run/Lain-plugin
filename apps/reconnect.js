@@ -2,6 +2,7 @@ import { QQBot_start } from '../adapter/adapter.js'
 import { kook } from '../adapter/Kook/index.js'
 import Discord from '../adapter/Discord/index.js'
 import { telegram } from '../adapter/Telegram/index.js'
+import { icqqManager } from '../adapter/ICQQ/index.js'
 
 export class Reconnect extends plugin {
   constructor () {
@@ -16,7 +17,7 @@ export class Reconnect extends plugin {
           permission: 'master'
         },
         {
-          reg: /^#(Lain|铃音)(强制)?重连(KO|KOOK|DC|Discord|TG|Telegram)$/i,
+          reg: /^#(Lain|铃音)(强制)?重连(KO|KOOK|DC|Discord|TG|Telegram|ICQQ)$/i,
           fnc: 'reconnectPlatform',
           permission: 'master'
         }
@@ -34,12 +35,14 @@ export class Reconnect extends plugin {
 
   async reconnectPlatform () {
     const force = this.e.msg.includes('强制重连')
-    const target = /^#(?:Lain|铃音)(?:强制)?重连(KO|KOOK|DC|Discord|TG|Telegram)$/i.exec(this.e.msg.trim())?.[1]?.toUpperCase()
+    const target = /^#(?:Lain|铃音)(?:强制)?重连(KO|KOOK|DC|Discord|TG|Telegram|ICQQ)$/i.exec(this.e.msg.trim())?.[1]?.toUpperCase()
     const [label, fn] = target.startsWith('KO')
       ? ['KOOK', () => kook.reconnect(force)]
       : target.startsWith('DC') || target === 'DISCORD'
         ? ['Discord', () => Discord.reconnect(force)]
-        : ['Telegram', () => telegram.reconnect(force)]
+        : target === 'ICQQ'
+          ? ['ICQQ', () => icqqManager.reconnect(force, { send: msg => this.reply(msg) })]
+          : ['Telegram', () => telegram.reconnect(force)]
     try {
       const { started, failed, skipped, total } = await fn()
       if (!total) return this.reply(`目前没有配置 ${label} 账号`)

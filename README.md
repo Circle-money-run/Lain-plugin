@@ -1,6 +1,6 @@
 # Lain-plugin
 
-`Lain-plugin` 是面向 [Miao-Yunzai](https://github.com/yoimiya-kokomi/Miao-Yunzai) 的多平台适配器插件，支持 QQ 官方机器人（群聊 / 单聊 / 频道）、OneBot v11（兼容 LLOneBot、Lagrange.OneBot、NapCat 等）、KOOK、Discord、Telegram 及控制台标准输入。
+`Lain-plugin` 是面向 [Miao-Yunzai](https://github.com/yoimiya-kokomi/Miao-Yunzai) 的多平台适配器插件，支持 QQ 官方机器人（群聊 / 单聊 / 频道）、OneBot v11（兼容 LLOneBot、Lagrange.OneBot、NapCat 等）、独立 ICQQ（`@icqqjs/icqq`）、KOOK、Discord、Telegram 及控制台标准输入。
 
 ## 快速开始
 
@@ -55,6 +55,7 @@ HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Con
 | QQ 官方机器人（群聊 / 单聊） | `QQBot` | WebSocket / Webhook | `config/config/token.yaml` | [QQBot 与 QQ 频道](docs/QQBot.md) |
 | QQ 官方频道 | `QQGuild` | WebSocket / Webhook | `token.yaml` / `Config-QQGuild.yaml` | [QQBot 与 QQ 频道](docs/QQBot.md) |
 | OneBot v11（NapCat / LLOneBot / Lagrange 等） | `OneBotv11` | 反向 WS / 正向 WS | `ws://127.0.0.1:2955/OneBotv11` | [OneBot v11](docs/OneBot.md) |
+| 独立 ICQQ（`@icqqjs/icqq`，不复用本体） | `ICQQ` | 独立客户端登录 | `config/config/ICQQ.yaml` | [独立 ICQQ](docs/ICQQ.md) |
 | KOOK | `Kook` | 原生 v3 API + WebSocket | `config/config/Account.yaml` | [KOOK](docs/KOOK.md) |
 | Discord | `Discord` | Discord Gateway + REST | `config/config/Account.yaml` | [Discord](docs/Discord.md) |
 | Telegram | `Telegram` | 原生 Bot API 长轮询 | `config/config/Account.yaml` | [Telegram](docs/Telegram.md) |
@@ -78,6 +79,7 @@ HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Con
 | `Config-QQGuild.yaml` | QQ 频道图片压缩参数、二维码撤回时间、频道与子频道黑白名单 |
 | `token.yaml` | QQBot / QQGuild 账号列表、连接模式、Markdown、小按钮与按钮优先级 |
 | `Account.yaml` | KOOK、Discord 与 Telegram 统一账号配置（旧 `Kook.yaml` / `Discord.yaml` 不再读取） |
+| `ICQQ.yaml` | 独立 ICQQ 账号、签名服务、验证站与掉线重连策略（不复用本体 `icqq`） |
 
 > [!CAUTION]
 > 请勿将 `token.yaml`、`Account.yaml` 或任何包含 AppSecret、Bot Token、带认证代理地址的文件提交到 Git，也不要在群聊、日志或截图中暴露凭据。
@@ -93,6 +95,7 @@ HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Con
 | QQ 官方群聊 / 单聊 | `QQBot` | `<AppID>` |
 | QQ 官方频道 | `QQGuild` | `qg_<AppID>` |
 | OneBot v11 | `OneBotv11` | `<QQ号>` |
+| 独立 ICQQ | `ICQQ` | `<QQ号>` |
 | KOOK | `Kook` | `ko_<BotID>` |
 | Discord | `Discord` | `dc_<BotID>` |
 | Telegram | `Telegram` | `tg_<BotID>` |
@@ -109,6 +112,7 @@ HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Con
 - [x] 跳过主框架登录（`skip_login`）
 - [x] QQ 官方机器人（群聊、单聊、频道、WebSocket & Webhook、原生 Markdown 与交互按钮）
 - [x] OneBot v11（反向 WS 与正向 WS 客户端，兼容 LLOneBot / Lagrange.OneBot / NapCat）
+- [x] 独立 ICQQ（支持 `@icqqjs/icqq`、`qsign-device`、自定义协议 `data/device.json` 与掉线重连）
 - [x] KOOK（原生 v3 API 与网关，多账号）
 - [x] Discord（支持多账号及正/反向代理）
 - [x] Telegram（原生 Bot API 长轮询，支持多账号、正/反向代理与内联按钮）
@@ -122,6 +126,6 @@ HTTP / WebSocket 服务默认监听 `127.0.0.1:2955`（可在 `config/config/Con
 - [Miao-Yunzai](https://github.com/yoimiya-kokomi/Miao-Yunzai)
 - [Yunzai-Bot-plugins-index](https://github.com/yhArcadia/Yunzai-Bot-plugins-index)
 - [@windtrace/qq-group-bot](https://www.npmjs.com/package/@windtrace/qq-group-bot) · [qq-group-bot](https://github.com/lc-cn/qq-group-bot) · [QQBot 按钮库](https://gitee.com/lava081/button)
-- [Yunzai-KOOK-Plugin](https://github.com/TimeRainStarSky/Yunzai-KOOK-Plugin) · [Yunzai-Telegram-Plugin](https://gitee.com/lylnspace/Yunzai-Telegram-Plugin) · [discord.js](https://discord.js.org)
+- [Yunzai-KOOK-Plugin](https://github.com/TimeRainStarSky/Yunzai-KOOK-Plugin) · [Yunzai-Telegram-Plugin](https://gitee.com/lylnspace/Yunzai-Telegram-Plugin) · [Yunzai-02/ICQQ-Plugin](https://github.com/Yunzai-02/ICQQ-Plugin) · [discord.js](https://discord.js.org)
 - [ws-plugin](https://github.com/XasYer/ws-plugin) · [xiaoye12123](https://gitee.com/xiaoye12123)
 - [XZhouQD-Lain](https://github.com/XZhouQD/Lain-plugin) · [cnxysoft-Lain](https://github.com/cnxysoft/Lain-plugin) · [sky-summer-Lain](https://gitee.com/sky-summer/Lain-plugin)

@@ -10,7 +10,7 @@ export function supportGuoba () {
       link: 'https://gitee.com/lylnspace/Lain-plugin',
       isV3: true,
       isV2: false,
-      description: '主要为云崽提供QQBot、OneBotv11、KOOK、Discord、Telegram和标准输入等适配器功能',
+      description: '主要为云崽提供QQBot、OneBotv11、独立ICQQ、KOOK、Discord、Telegram和标准输入等适配器功能',
       // 显示图标，此为个性化配置
       // 图标可在 https://icon-sets.iconify.design 这里进行搜索
       icon: 'svg-spinners:wind-toy',

@@ -23,6 +23,7 @@ const results = [
   [/^#KO(?:OK)?(?:(?:设置|添加).*|删除\s*\d+|(?:强制)?重连|\d*(?:开启|启用|关闭|禁用|默认)(?:卡片|按钮)发送|\d*(?:开启|启用|关闭|禁用|默认)自动连接|\d*[上下]线|(?:状态)?列表|账号)$|^#(?:Lain|铃音)(?:强制)?重连(?:KO|KOOK)$/i, 'KOOK'],
   [/^#DC(?:代理.*|反代.*|(?:强制)?重连|账号|(?:设置|添加).*|删除\s*\d+|\d*(?:开启|启用|关闭|禁用|默认)(?:按钮发送|自动连接)|\d*[上下]线|(?:状态)?列表)$|^#(?:Lain|铃音)(?:强制)?重连(?:DC|Discord)$/i, 'Discord'],
   [/^#TG(?:代理.*|反代.*|(?:强制)?重连|账号|(?:设置|添加).*|删除\s*\d+|\d*(?:开启|启用|关闭|禁用|默认)(?:按钮发送|自动连接)|\d*[上下]线|(?:状态)?列表)$|^#(?:Lain|铃音)(?:强制)?重连(?:TG|Telegram)$/i, 'Telegram'],
+  [/^#ICQQ(?:(?:设置|添加).*|删除\s*\d+|签名.*|(?:更新|刷新)?白名单|验证\s*\d+\s+.+|(?:强制)?重连|\d*(?:开启|启用|关闭|禁用|默认)自动连接|\d*[上下]线(?:\s*\d+)?|(?:状态)?列表|账号)$|^#(?:Lain|铃音)(?:强制)?重连ICQQ$/i, 'ICQQ'],
   [/^#(?:Lain|铃音)(?:强制)?更新(?:日志)?$/i, '管理'],
   [/^#(?:(?:设置|(?:强制)?(?:删除|取消))主人.*|(?:禁用|启用|恢复)主人)$/, '管理']
 ]
@@ -84,6 +85,12 @@ function rows (key, e) {
     case 'KOOK': return platform('KO', privateChat)
     case 'Discord': return platform('DC', privateChat)
     case 'Telegram': return platform('TG', privateChat)
+    case 'ICQQ': return [
+      [{ label: '查看账号', data: '#ICQQ账号', send: true }, fill('重连离线', '#ICQQ重连'), fill('强制重连', '#ICQQ强制重连')],
+      privateChat ? [fill('添加账号', '#ICQQ设置'), fill('删除账号', '#ICQQ删除 '), fill('设置签名', '#ICQQ签名 ')] : [],
+      [{ label: '刷新白名单', data: '#ICQQ白名单', send: true }, fill('设备验证', '#ICQQ验证 ')],
+      [fill('开启自动连接', '#ICQQ开启自动连接'), fill('关闭自动连接', '#ICQQ关闭自动连接')]
+    ]
     case '管理': return [
       [version, { label: '更新日志', data: '#铃音更新日志', send: true }],
       [fill('更新插件', '#铃音更新'), fill('设置主人', '#设置主人')]
@@ -119,7 +126,7 @@ export default class Button {
 
   menu (e) {
     const lines = [[id, /版本$/.test(e.msg) ? home : version]]
-    if (e.isMaster) lines.push([go('全局'), go('控制台'), go('管理')], [go('QQBot'), go('KOOK'), go('Discord'), go('Telegram')])
+    if (e.isMaster) lines.push([go('全局'), go('控制台'), go('管理')], [go('QQBot'), go('KOOK'), go('Discord'), go('Telegram'), go('ICQQ')])
     return keyboard(lines)
   }
 

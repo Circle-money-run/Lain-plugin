@@ -18,7 +18,8 @@
     "QQBot": "0.0.4",
     "Kook": "2.0.0",
     "Discord": "0.0.1",
-    "Telegram": "1.0.0"
+    "Telegram": "1.0.0",
+    "ICQQ": "1.0.0"
   },
   "dependencies": {
     "axios": "^1.6.7",
