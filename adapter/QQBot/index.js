@@ -5,18 +5,17 @@ import { exec } from 'child_process'
 import fs from 'fs'
 import lodash from 'lodash'
 import path from 'path'
-import moment from 'moment'
 import { encode as encodeSilk } from 'silk-wasm'
 import Yaml from 'yaml'
 import MiaoCfg from '../../../../lib/config/config.js'
 import sizeOf from 'image-size'
 import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
-import { archiveDAUEntry, createEmptyDAU, getNowDate, secondsUntilMidnight } from '../../model/dau.js'
+import { readDAU, recordDAU } from '../../model/dau.js'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
 import Button from './plugins.js'
 
-lain.DAU = {}
+const received = new WeakMap()
 
 // 在异步转换前取走本次覆盖值；同次回复的分片和模板回退共用它。
 function replyOptions(event, source = {}) {
@@ -97,6 +96,7 @@ export default class adapterQQBot {
   }
 
   async StartBot({ id, avatar, username }) {
+    this.sdk.onMessageSent = scene => this.trackDAU('send', { group: scene === 'group' })
     listen(this.sdk, 'message.group', async data => Bot.emit('message', await this.message(data, true)))
     listen(this.sdk, 'message.private.friend', async data => Bot.emit('message', await this.message(data)))
     listen(this.sdk, 'notice.group', data => this.emitNotice(data, 'group'))
@@ -111,6 +111,7 @@ export default class adapterQQBot {
       bkn: 0,
       avatar,
       adapter: 'QQBot',
+      get dauEnabled() { return Boolean(Cfg.Other.QQBotdau) },
       uin: this.id,
       api: sdkApi(this.sdk),
       tiny_id: id,
@@ -168,8 +169,7 @@ export default class adapterQQBot {
     await Promise.all([this.gmlList('gl'), this.gmlList('fl')])
     /** 保存id到adapter */
     if (!Bot.adapter.includes(String(this.id))) Bot.adapter.push(String(this.id))
-    /** 初始化dau统计 */
-    if (Cfg.Other.QQBotdau) lain.DAU[this.id] = await this.getDAU()
+    if (Cfg.Other.QQBotdau) await readDAU(this.id).catch(() => lain.warn(this.id, 'DAU 初始化失败'))
     /** 重启 */
     await common.init('Lain:restart:QQBot')
     lain.info(this.id, `QQBot：[${username}(${this.id})] 已启动`)
@@ -385,6 +385,7 @@ export default class adapterQQBot {
 
   /** 转换格式给云崽处理 */
   async message(data, isGroup) {
+    const receivedAt = new Date()
     const e = makeEvent(data, this.id)
     e.data = data
     e.tiny_id = data.self_id || e.bot.tiny_id
@@ -437,7 +438,10 @@ export default class adapterQQBot {
     await this.cacheContact('fl', e.user_id)
     common.recvMsg(e.self_id, e.adapter).catch(() => lain.warn(this.id, '消息统计写入失败'))
     lain.info(this.id, `<${isGroup ? `群:${e.group_id}` : '好友'}><用户:${e.user_id}> -> ${this.messageLog(e.message)}`)
-    this.msg_count(data)
+    if (Cfg.Other.QQBotdau) {
+      received.set(e, { time: receivedAt, user: data.user_id })
+      await this.trackDAU('receive', { user: data.user_id, group: isGroup && data.group_id }, receivedAt)
+    }
     return e
   }
 
@@ -457,7 +461,7 @@ export default class adapterQQBot {
     const result = await this.sdk.sendPrivateStreamMessage(this.openId(event.user_id), text, {
       id: event.message_id, chunkSize, delay
     })
-    this.send_count()
+    if (result?.id) this.countReply(event)
     return this.returnResult(result)
   }
 
@@ -1059,11 +1063,9 @@ export default class adapterQQBot {
     const context = buttonSource(source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id }), event.bot.config)
     const result = await deliver(plan, async piece => {
       const payload = reply ? [reply, ...[piece].flat()] : piece
-      const sent = group
-        ? await this.sdk.sendGroupMessage(target, payload, context)
-        : await this.sdk.sendPrivateMessage(target, payload, context)
-      this.send_count()
-      return sent
+      return group
+        ? this.sdk.sendGroupMessage(target, payload, context)
+        : this.sdk.sendPrivateMessage(target, payload, context)
     })
     return this.returnResult(result)
   }
@@ -1083,7 +1085,7 @@ export default class adapterQQBot {
     const result = e.message_type === 'group'
       ? await this.sdk.sendGroupMessage(this.openId(e.group_id), message, source)
       : await this.sdk.sendPrivateMessage(this.openId(e.user_id), message, source)
-    this.send_count()
+    if (result?.id) this.countReply(e)
     return result
   }
 
@@ -1110,94 +1112,20 @@ export default class adapterQQBot {
     return message
   }
 
-  /** 获取日期 */
-  getNowDate() {
-    return getNowDate()
-  }
-
-  /** 初始化 */
-  async getDAU() {
-    const time = this.getNowDate()
-    const msg_count = Number(await redis.get(`QQBotDAU:msg_count:${this.id}`)) || 0
-    const send_count = Number(await redis.get(`QQBotDAU:send_count:${this.id}`)) || 0
-    let data = await redis.get(`QQBotDAU:${this.id}`)
-    if (data) {
-      data = JSON.parse(data)
-      if (!data.time || data.time === time) {
-        data.msg_count = msg_count
-        data.send_count = send_count
-        data.time = time
-        return data
-      }
-      archiveDAUEntry(this.id, {
-        ...data,
-        msg_count: msg_count || Number(data.msg_count) || 0,
-        send_count: send_count || Number(data.send_count) || 0
-      })
-    }
-    return createEmptyDAU(time)
-  }
-
-  async ensureTodayDAU() {
-    const today = this.getNowDate()
-    if (!lain.DAU[this.id]) {
-      lain.DAU[this.id] = await this.getDAU()
-    } else if (lain.DAU[this.id].time && lain.DAU[this.id].time < today) {
-      archiveDAUEntry(this.id, lain.DAU[this.id])
-      lain.DAU[this.id] = createEmptyDAU(today)
-    }
-    return lain.DAU[this.id]
-  }
-
-  /** dau统计 */
-  async dau() {
+  async trackDAU(type, data, time) {
     try {
-      if (!Cfg.Other.QQBotdau) return
-      const current = await this.ensureTodayDAU()
-      current.send_count++
-      const EX = secondsUntilMidnight()
-      redis.set(`QQBotDAU:send_count:${this.id}`, current.send_count * 1, { EX })
-    } catch (error) {
-      logger.error(error)
+      if (Cfg.Other.QQBotdau) await recordDAU(this.id, type, data, time)
+    } catch {
+      lain.warn(this.id, 'DAU 统计写入失败')
     }
   }
 
-  /** 下行消息量 */
-  async send_count() {
-    try {
-      if (!Cfg.Other.QQBotdau) return
-      const current = await this.ensureTodayDAU()
-      current.send_count++
-      const EX = secondsUntilMidnight()
-      redis.set(`QQBotDAU:send_count:${this.id}`, current.send_count * 1, { EX })
-    } catch (error) {
-      logger.error(error)
-    }
-  }
-
-  /** 上行消息量 */
-  async msg_count(data) {
-    try {
-      if (!Cfg.Other.QQBotdau) return
-      let needSetRedis = false
-      const current = await this.ensureTodayDAU()
-      current.msg_count++
-      if (data.group_id && !current.group_cache[data.group_id]) {
-        current.group_cache[data.group_id] = 1
-        current.group_count++
-        needSetRedis = true
-      }
-      if (data.user_id && !current.user_cache[data.user_id]) {
-        current.user_cache[data.user_id] = 1
-        current.user_count++
-        needSetRedis = true
-      }
-      const EX = secondsUntilMidnight()
-      if (needSetRedis) redis.set(`QQBotDAU:${this.id}`, JSON.stringify(current), { EX })
-      redis.set(`QQBotDAU:msg_count:${this.id}`, current.msg_count * 1, { EX })
-    } catch (error) {
-      logger.error(error)
-    }
+  countReply(event) {
+    const source = received.get(event)
+    if (!source) return
+    // 一次上行可有多次回复或多个发送分片，只在首次成功时计入交互。
+    received.delete(event)
+    this.trackDAU('reply', { user: source.user, command: Boolean(event.logFnc) }, source.time)
   }
 }
 

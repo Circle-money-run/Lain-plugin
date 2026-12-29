@@ -22,8 +22,9 @@
         </div>
       </div>
       <div class="data-box">
+        {{if totalDAU}}
         <div class="average">
-          <div class="head">{{totalDAU.title || ('最近' + totalDAU.days + '日平均DAU')}}</div>
+          <div class="head">{{totalDAU.title}}</div>
           <div class="primogems">
             <div class="icon-user"></div>
             <div class="text">上行消息人数：{{totalDAU.user_count}}</div>
@@ -41,6 +42,7 @@
             <div class="text">下行消息量：{{totalDAU.send_count}}</div>
           </div>
         </div>
+        {{/if}}
         <div class="today">
           <div class="head">今日DAU</div>
           <div class="primogems">
@@ -61,6 +63,12 @@
           </div>
         </div>
       </div>
+      <div class="chart-box">
+        <div class="head">今日分时消息量 · 北京时间{{if todayDAU.partial}}（仅含升级后数据）{{/if}}</div>
+        <div class="chart-info">
+          <div class="chartContainer" id="hourlyChart"></div>
+        </div>
+      </div>
       {{ each monthly month}}
       <div class="chart-box">
         <div class="head">DAU - {{month}}</div>
@@ -73,6 +81,7 @@
   </body>
 
   <script type="text/javascript" src="{{_res_Path}}script/g2plot.min.js"></script>
+  <script type="application/json" id="hourly-data">{{@ hourly}}</script>
   <script type="application/json" id="dau-data">{{@ daus}}</script>
   <script>
     if (window.G2Plot) {
@@ -83,6 +92,18 @@
       fontSize: 14,
       fontWeight: 300,
     }
+    new G2Plot.Column('hourlyChart', {
+      data: JSON.parse(document.getElementById('hourly-data').textContent),
+      xField: 'time',
+      yField: 'count',
+      seriesField: 'name',
+      isGroup: true,
+      animation: false,
+      color: ['#877c74', '#445f87'],
+      xAxis: { label: { style: fontstyle, formatter: value => value.slice(0, 2) } },
+      yAxis: { min: 0, label: { style: fontstyle } },
+      legend: { position: 'top', itemName: { style: fontstyle } },
+    }).render()
     for (const month in daus) {
       const dualPlot = new DualAxes(`chartContainer${month}`, {
         animation: false,

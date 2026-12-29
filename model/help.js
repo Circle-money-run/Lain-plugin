@@ -14,7 +14,7 @@ export const helpCfg = {
 export const pages = {
   全局: ['#铃音设置 查看面板；#铃音设置IP 地址、#铃音设置url 完整网址（二选一）', '#铃音设置端口 数字、#铃音设置文件过期时间 秒数；服务变更需重启'],
   控制台: ['#铃音设置标准输入 开启/关闭', '#铃音设置标准输入名称 昵称；控制台未启动时保存供下次使用'],
-  QQBot: ['私聊 #QQBot账号 查看账号、连接方式、MD 和小按钮设置', '#Lain连接帮助 · #LainMD帮助 · #Lain小按钮帮助 · #Lain其他设置帮助', '#QQBotDAU / #QQBotDAUpro 可追加 AppID，需启用统计；pro 支持首日直接出图'],
+  QQBot: ['私聊 #QQBot账号 查看账号、连接方式、MD 和小按钮设置', '#Lain连接帮助 · #LainMD帮助 · #Lain小按钮帮助 · #Lain其他设置帮助', '#dau / #daupro 查看统计和月度图表，兼容 #QQBotDAU / #QQBotDAUpro；主人可追加 AppID 或使用 #dau汇总'],
   连接: ['在本机 token.yaml 配置账号：model 0 群和频道、1 仅频道、2 群和单聊。勿在聊天发送密钥，重复添加会删除账号。', '#Lain重连QQBot 启动离线账号；#Lain强制重连QQBot 会中断现有连接'],
   MD: ['#QQBotMD [AppID:]auto/raw/template/legacy', '#QQBot设置MD [AppID:]模板ID（9位数字_10位数字）', '#Lain数字模式帮助 查看旧模式；当前 QQBot 可省略 AppID，其他入口需填写'],
   数字模式: ['#QQBotMD [AppID:]数字 会清除字符串模式', '0 关闭、1 全局、2 按规则、3 追加按钮、4 自定义；关闭后可能不再显示键盘'],

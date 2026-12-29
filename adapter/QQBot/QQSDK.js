@@ -65,6 +65,11 @@ class LainQQBot extends QQBot {
     // 频道/私信 multipart/form-data 请求先于 SDK 拦截器序列化为带 boundary 与正确图片元数据的原始 Buffer，
     // 规避新版 axios 与 formdata-node 兼容差异及 v1 表单不接受 msg_type/msg_seq 的 40034045 错误。
     this.request.interceptors.request.use(async reqConfig => {
+      const target = reqConfig.method === 'post' && /^\/v2\/(groups|users)\/[^/]+\/(messages|stream_messages)$/.exec(reqConfig.url)
+      // 输入状态共用消息端点；流式消息只有最后一次提交代表一条完整消息。
+      if (target && (target[2] === 'messages' ? reqConfig.data?.msg_type !== 6 : reqConfig.data?.input_state === 10)) {
+        reqConfig.dauScene = target[1] === 'groups' ? 'group' : 'private'
+      }
       const headers = reqConfig.headers || {}
       const ct = String(headers.get?.('Content-Type') ?? headers['Content-Type'] ?? headers['content-type'] ?? '').trim().toLowerCase()
       if (ct === 'multipart/form-data' && reqConfig.data && typeof reqConfig.data === 'object' && !Buffer.isBuffer(reqConfig.data) && !(reqConfig.data instanceof Uint8Array)) {
@@ -80,6 +85,11 @@ class LainQQBot extends QQBot {
         }
       }
       return reqConfig
+    })
+    this.request.interceptors.response.use(response => {
+      const scene = response.config.dauScene
+      if (scene && response.data?.id) this.onMessageSent?.(scene)
+      return response
     })
   }
 

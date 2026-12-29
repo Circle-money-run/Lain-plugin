@@ -1,4 +1,5 @@
 import { category, categoryRule } from './model/help.js'
+import { dauCommand } from './model/dau.js'
 
 const fill = (label, data) => ({ label, data, send: false })
 const go = (name, label = name) => ({ label, data: `#Lain${name}帮助`, send: true })
@@ -7,6 +8,7 @@ const version = { label: '版本', data: '#Lain版本', send: true }
 const id = { label: '查看ID', data: '#ID', send: true }
 const panel = { label: '设置面板', data: '#铃音设置', send: true }
 const account = { label: '查看账号', data: '#QQBot账号', send: true }
+const statsButton = (label, data) => ({ label, data, send: true })
 const parent = { 连接: 'QQBot', MD: 'QQBot', 数字模式: 'MD', 小按钮: 'QQBot', 其他设置: 'QQBot' }
 
 // 仅匹配插件实际处理的结果；具体设置优先于账号接入。
@@ -69,7 +71,7 @@ function rows (key, e) {
     ]
     case 'QQBot': return [
       [...accounts, go('连接')], [go('MD'), go('小按钮'), go('其他设置')],
-      current && globalThis.lain?.DAU?.[e.self_id] ? [fill('今日统计', '#QQBotDAU'), fill('月度图表', '#QQBotDAUpro')] : []
+      current && e.bot?.dauEnabled ? [statsButton('今日简报', '#dau'), statsButton('详细图表', '#daupro'), statsButton('账号汇总', '#dau汇总')] : []
     ]
     case '连接': return [accounts, [fill('重连离线', '#Lain重连QQBot'), fill('强制重连', '#Lain强制重连QQBot')]]
     case 'MD': return [
@@ -110,7 +112,7 @@ export default class Button {
       rule: [
         { reg: /^#(?:我的|当前)?(?:id|信息)$/i, fnc: 'Id' },
         { reg: /^#(?:Lain|铃音)(?:帮助|版本)$/i, fnc: 'menu' },
-        { reg: /^#QQBotDAU(?:pro)?\s*\d*$/i, fnc: 'stats' },
+        { reg: dauCommand, fnc: 'stats' },
         { reg: categoryRule, fnc: 'page', permission: 'master' },
         ...results.map(([reg]) => ({ reg, fnc: 'page', permission: 'master' }))
       ]
@@ -131,7 +133,22 @@ export default class Button {
   }
 
   stats (e) {
-    return keyboard([[home, ...(e.isMaster ? [go('QQBot')] : [])]])
+    const match = e.msg.match(dauCommand)
+    if (!match) return false
+    const [, pro, target] = match
+    const nav = [home, ...(e.isMaster ? [go('QQBot', 'QQBot 帮助')] : [])]
+    const all = target === '汇总' || target === '全部'
+    const other = target && target !== String(e.self_id)
+    if (e.bot?.dauEnabled === false || (other && !e.isMaster)) return keyboard([nav])
+    const suffix = all ? '汇总' : target ? ` ${target}` : ''
+    const command = pro ? '#daupro' : '#dau'
+    const actions = [
+      statsButton(pro ? '查看简报' : '详细图表', (pro ? '#dau' : '#daupro') + suffix),
+      statsButton('刷新', command + suffix)
+    ]
+    if (e.isMaster && !all) actions.push(statsButton('账号汇总', command + '汇总'))
+    if (other) nav.unshift(statsButton('当前账号', command))
+    return keyboard([actions, nav])
   }
 
   page (e) {

@@ -228,7 +228,7 @@ Telegram:
 
 ### 各平台专用命令
 
-- **QQBot / QQ 频道**（详见 [QQBot.md](QQBot.md#管理命令)）：`#QQBot账号`、`#Lain重连QQBot`、`#Lain强制重连QQBot`、`#QQBotMD`、`#QQBot设置MD`、`#QQBot小按钮`、`#QQBot设置前缀`、`#QQBot设置QQ图床`、`#QQBot设置防倒卖`、`#QQBotDAU [AppID]`、`#QQBotDAUpro [AppID]`。
+- **QQBot / QQ 频道**（详见 [QQBot.md](QQBot.md#管理命令)）：`#QQBot账号`、`#Lain重连QQBot`、`#Lain强制重连QQBot`、`#QQBotMD`、`#QQBot设置MD`、`#QQBot小按钮`、`#QQBot设置前缀`、`#QQBot设置QQ图床`、`#QQBot设置防倒卖`、`#dau [AppID]`、`#daupro [AppID]`、`#dau汇总`（兼容 `#QQBotDAU`、`#QQBotDAUpro`）。
 - **KOOK**（详见 [KOOK.md](KOOK.md#管理命令)，同时兼容 `#KO` 与 `#KOOK`）：`#KO账号`、`#KO重连` / `#KO强制重连`（或 `#Lain重连KO`）、`#KO设置`、`#KO删除 <序号>`、`#KO[序号]上线/下线`、`#KO[序号]开启/关闭/默认(自动连接|卡片发送|按钮发送)`。
 - **Discord**（详见 [Discord.md](Discord.md#管理命令)）：`#DC账号`、`#DC重连` / `#DC强制重连`（或 `#Lain重连DC`）、`#DC设置`、`#DC删除 <序号>`、`#DC[序号]上线/下线`、`#DC代理`、`#DC反代`、`#DC代理状态`、`#DC[序号]开启/关闭/默认(自动连接|按钮发送)`。
 - **Telegram**（详见 [Telegram.md](Telegram.md#管理命令)）：`#TG账号`、`#TG重连` / `#TG强制重连`（或 `#Lain重连TG`）、`#TG设置`、`#TG删除 <序号>`、`#TG[序号]上线/下线`、`#TG代理`、`#TG反代`、`#TG代理状态`、`#TG[序号]开启/关闭/默认(自动连接|按钮发送)`。
