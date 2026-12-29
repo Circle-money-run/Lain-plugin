@@ -107,7 +107,13 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 
 <details><summary>KOOK</summary><blockquote>
  
- #kook设置+token
+ 使用原生 [KOOK v3 HTTP](https://developer.kookapp.cn/doc/http) 和 [WebSocket](https://developer.kookapp.cn/doc/websocket)，无需 KOOK SDK。在开发者中心选择 WebSocket 接收事件并授予所需权限。建议使用 Node.js 22 或更新版本。
+
+ 在插件本机 `config/config/Kook.yaml` 中配置，保留现有 `bot` 数组，每个账号一项，例如 `- { id: 1, name: "", uin: "", token: "替换为机器人令牌" }`。填写原始令牌，不加 `Bot ` 前缀；登录后自动回填 `name` 和 `uin`。不要在群聊、日志或截图中分享令牌。
+
+ 主人私聊 `#kook状态列表` 查看配置顺序及连接状态，`#kook1上线`、`#kook1下线` 操作第一个账号，省略序号操作全部。`autoConnect` 控制启动登录；断线自动重连，手动下线停止重试。`sendCard`、`sendButton` 分别控制卡片和按钮，默认关闭，可用 `#kook开启卡片发送`、`#kook关闭按钮发送` 等即时切换。文件和按钮仍使用平台要求的卡片格式。
+
+ 离线验证：在插件目录运行 `node --test kook.test.mjs`。
  
 </blockquote></details>
 
@@ -155,7 +161,7 @@ PS:LLOneBot地址支持大部分onebot协议,如napcat,ws-plugin,lagrange等
 - [x] Shamrock适配器
 - [x] QQBot适配器
 - [x] LagrangeCore
-- [x] Kook(该适配器基于Yunzai-Kook-Plugin修改)
+- [x] KOOK（原生 v3，网关及消息实现参考 [Yunzai-KOOK-Plugin](https://gitee.com/lylnspace/Yunzai-KOOK-Plugin/tree/5c2a2ccce2a89da9e0c9918ec15cb181a3566a9f)）
 - [x] Discord
 - [x] LLOneBot(XZhouQD贡献代码)
 - [x] 转发消息改发送图片(该方法来源于小叶姐姐的ws-plugin)

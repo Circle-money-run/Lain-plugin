@@ -7,7 +7,7 @@ import QQSDK from './QQBot/QQSDK.js'
 import QQBot from './QQBot/index.js'
 import QQGuild from './QQBot/QQGuild.js'
 import WeChat4u from './WeChat-Web/index.js'
-import Kook from './Kook/index.js'
+import { kook } from './Kook/index.js'
 import Discord from './Discord/index.js'
 
 async function Discord_start () {
@@ -20,7 +20,7 @@ async function Discord_start () {
 
 async function Kook_start () {
   try {
-    await new Kook()
+    void kook.autoConnect()?.catch(() => common.error('Lain-plugin', 'Kook登录失败'))
   } catch (err) {
     common.error('Lain-plugin', 'Kook启动失败', err)
   }
