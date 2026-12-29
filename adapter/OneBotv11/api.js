@@ -1,9 +1,6 @@
-import { randomUUID } from 'crypto'
 import common from '../../lib/common/common.js'
 import fetch, { fileFromSync, FormData } from 'node-fetch'
 import Cfg from '../../lib/config/config.js'
-
-
 
 let api = {
   /**
@@ -16,7 +13,7 @@ let api = {
     const params = { message_id }
     return await this.SendApi(id, 'get_msg', params)
   },
-  
+
   /**
   * 撤回消息
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
@@ -51,18 +48,18 @@ let api = {
     const params = { nickname, company, email, college, personal_note, age, birthday }
     return await this.SendApi(id, 'set_qq_profile', params)
   },
-  
+
   /**
   * 设置在线状态
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   */
   async set_online_status (id, status, ext_status = '0', battery_status = '0') {
-    const params = { status, ext_status, battery_status } 
+    const params = { status, ext_status, battery_status }
     return await this.SendApi(id, 'set_online_status', params)
   },
 
   async set_qq_avatar (id, file) {
-    const params = { file } 
+    const params = { file }
     return await this.SendApi(id, 'set_qq_avatar', params)
   },
 
@@ -405,8 +402,8 @@ let api = {
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   * @param {number} group_id - 群号
   */
-  async create_group_file_folder (id, group_id) {
-    const params = { group_id }
+  async create_group_file_folder (id, group_id, name) {
+    const params = { group_id, name }
     return await this.SendApi(id, 'create_group_file_folder', params)
   },
 
@@ -472,7 +469,7 @@ let api = {
   */
   async send_like (id, user_id, times) {
     times = Number(times)
-    //times = times > 20 || times > 10 ? times = 20 : times = 10
+    // times = times > 20 || times > 10 ? times = 20 : times = 10
     const params = { user_id, times }
     return await this.SendApi(id, 'send_like', params)
   },
@@ -498,12 +495,11 @@ let api = {
   * @param {number} count - 获取的消息数量（默认为20）
   * @param {number} message_seq- 起始消息的message_id（默认为0，表示从最后一条发言往前）
   */
-  async get_group_msg_history (id, group_id, count, message_seq) {
-    const params = { group_id, message_seq, count }
+  async get_group_msg_history (id, group_id, count, message_seq, reverseOrder = true) {
+    const params = { group_id, message_seq, count, reverseOrder }
     return await this.SendApi(id, 'get_group_msg_history', params)
   },
 
-  
   /**
   * 获取好友历史消息
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
@@ -511,21 +507,39 @@ let api = {
   * @param {number} count - 获取的消息数量（默认为20）
   * @param {number} message_id - 起始消息的message_id（默认为0，表示从最后一条发言往前）
   */
-  async get_friend_msg_history (id, user_id, count, message_seq) {
-    const params = { user_id, message_seq, count }
+  async get_friend_msg_history (id, user_id, count, message_seq, reverseOrder = true) {
+    const params = { user_id, message_seq, count, reverseOrder }
     return await this.SendApi(id, 'get_friend_msg_history', params)
   },
 
-  
   /**
   * 贴表情
   * @param {string} id - 机器人QQ 通过e.bot、Bot调用无需传入
   * @param {string} message_id - 消息id
   * @param {number} emoji_id - 表情id
   */
-  async set_msg_emoji_like (id, message_id, emoji_id) {
-    const params = { message_id, emoji_id }
-    return await this.SendApi(id, 'set_msg_emoji_like', params)
+  async set_msg_emoji_like (id, message_id, emoji_id, set = true) {
+    return this.SendApi(id, 'set_msg_emoji_like', { message_id, emoji_id, set })
+  },
+
+  async fetch_emoji_like (id, message_id, emoji_id, options = {}) {
+    return this.SendApi(id, 'fetch_emoji_like', { ...options, message_id, emoji_id })
+  },
+
+  async get_group_todo_list (id, group_id) {
+    return this.SendApi(id, 'get_group_todo_list', { group_id })
+  },
+
+  async set_group_todo (id, group_id, message_id) {
+    return this.SendApi(id, 'set_group_todo', { group_id, message_id })
+  },
+
+  async complete_group_todo (id, group_id, message_id) {
+    return this.SendApi(id, 'complete_group_todo', { group_id, message_id })
+  },
+
+  async cancel_group_todo (id, group_id, message_id) {
+    return this.SendApi(id, 'cancel_group_todo', { group_id, message_id })
   },
 
   /**
@@ -665,7 +679,7 @@ let api = {
   * @param {string | array} headers - (可选)请求头
   */
   async download_file (id, file, thread_cnt, headers) {
-    if (typeof file !== 'array') return
+    if (typeof file !== 'string') throw new TypeError('下载地址必须是字符串')
     let type
     if (/https?:\/\//.test(file)) {
       type = 'url'
@@ -673,11 +687,11 @@ let api = {
       type = 'base64'
       file = file.replace('base64://', '')
     } else {
-      return common.error(id, `下载文件到缓存目录Api：未适配的格式，${file}`)
+      throw new TypeError('不支持的下载地址格式')
     }
-    let params = { [type]: file }
-    headers ? params.headers = headers : ''
-    thread_cnt ? params.thread_cnt = thread_cnt : ''
+    const params = { [type]: file }
+    if (headers) params.headers = headers
+    if (thread_cnt) params.thread_cnt = thread_cnt
     return await this.SendApi(id, 'download_file', params)
   },
 
@@ -697,8 +711,8 @@ let api = {
   * @param {string} msg_id - 消息资源ID（卡片消息里面的resId）
   */
   async get_forward_msg (id, msg_id) {
-    const params = { msg_id }
-    return await this.SendApi(id, 'get_forward_msg', params)
+    // 标准字段及常见实现端扩展使用同一个资源 ID，避免逐个重试。
+    return this.SendApi(id, 'get_forward_msg', { id: msg_id, message_id: msg_id, msg_id })
   },
 
   /**
@@ -707,16 +721,15 @@ let api = {
   * @param {number} group_id - 发送到的目标群号
   * @param {foward message[]} messages  - 合并转发消息集
   */
-  async send_group_forward_msg (id, group_id, messages, node) {
-
-    const news = node.meta?.detail?.news[0].text ? node.meta?.detail?.news : false
-    const params = { 
+  async send_group_forward_msg (id, group_id, messages, node = {}) {
+    const news = node?.meta?.detail?.news?.[0]?.text ? node.meta.detail.news : false
+    const params = {
       group_id,
-      messages, 
-      news, 
-      prompt: node.meta?.detail?.prompt,
-      summary: node.meta?.detail?.summary,
-      source: node.meta?.detail?.source
+      messages,
+      news,
+      prompt: node?.meta?.detail?.prompt,
+      summary: node?.meta?.detail?.summary,
+      source: node?.meta?.detail?.source
     }
     return await this.SendApi(id, 'send_group_forward_msg', params)
   },
@@ -727,16 +740,15 @@ let api = {
   * @param {number} user_id - 发送到的目标群号
   * @param {foward message[]} messages  - 合并转发消息集
   */
-  async send_private_forward_msg (id, user_id, messages, node) {
-    
-    const news = node.meta?.detail?.news[0].text ? node.meta?.detail?.news : false
-    const params = { 
-      user_id, 
-      messages,  
-      news, 
-      prompt: node.meta?.detail?.prompt,
-      summary: node.meta?.detail?.summary,
-      source: node.meta?.detail?.source
+  async send_private_forward_msg (id, user_id, messages, node = {}) {
+    const news = node?.meta?.detail?.news?.[0]?.text ? node.meta.detail.news : false
+    const params = {
+      user_id,
+      messages,
+      news,
+      prompt: node?.meta?.detail?.prompt,
+      summary: node?.meta?.detail?.summary,
+      source: node?.meta?.detail?.source
     }
     return await this.SendApi(id, 'send_private_forward_msg', params)
   },
@@ -780,7 +792,7 @@ let api = {
 
     let res
     if (node) {
-      res = await this.send_private_forward_msg(uin, user_id, message.map(i => i.data), node)
+      res = await this.send_private_forward_msg(uin, user_id, message, node)
     } else {
       const params = { user_id, message }
       res = await this.SendApi(uin, 'send_private_msg', params)
@@ -788,7 +800,7 @@ let api = {
 
     return {
       ...res,
-      seq: res.message_id,
+      seq: res?.message_id,
       rand: 1
     }
   },
@@ -813,7 +825,7 @@ let api = {
 
     let res
     if (node) {
-      res = await this.send_group_forward_msg(uin, group_id, message.map(i => i.data), node)
+      res = await this.send_group_forward_msg(uin, group_id, message, node)
     } else {
       const params = { group_id, message }
       res = await this.SendApi(uin, 'send_group_msg', params)
@@ -821,8 +833,8 @@ let api = {
 
     return {
       ...res,
-      time: res.message_id,
-      seq: res.message_id,
+      time: res?.time ?? Math.floor(Date.now() / 1000),
+      seq: res?.message_id,
       rand: 1
     }
   },
@@ -834,26 +846,11 @@ let api = {
   * @param {string} params - 请求参数
   */
   async SendApi (id, action, params) {
-    
-    const echo = randomUUID()
-    /** 序列化 */
-    const log = JSON.stringify({ echo, action, params })
-    common.debug(id, '[ws] send -> ' + log)
-    Bot[id].ws.send(log)
-    
-
-    /** 等待响应 */
-    for (let i = 0; i < 1200; i++) {
-      const data = lain.echo[echo]
-      if (data) {
-        delete lain.echo[echo]
-        if (data.status === 'ok') return data.data
-        else common.error(id, data); throw data
-      } else {
-        await common.sleep(50)
-      }
-    }
-    throw new Error(JSON.stringify({ status: 'error', message: '请求超时' }))
+    const account = Bot[id]
+    if (!account?.sendApi) throw new Error('OneBot 账号未连接')
+    const result = await account.sendApi(action, params)
+    if (result.status === 'async' || Number(result.retcode) === 1) return result
+    return result.data
   }
 }
 

@@ -405,8 +405,6 @@ export class WebSocket {
   async server () {
     this.syncConfig()
     if (typeof lain !== 'undefined') {
-      /** 保存监听器返回 */
-      lain.echo ??= new Map()
       /** 临时文件 */
       lain.Files ??= new Map()
     }
