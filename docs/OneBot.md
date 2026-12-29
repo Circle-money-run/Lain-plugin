@@ -69,3 +69,17 @@ Client:
 
 - **LLOneBot 点赞兼容**：如果使用 LLOneBot 接入并配合椰奶插件点赞，请使用适配版椰奶：[lylnspace/yenai-plugin](https://gitee.com/lylnspace/yenai-plugin)。
 - **跳过主框架登录**：仅通过 OneBot 运行时，可在云崽 `config/config/bot.yaml` 设置 `skip_login: true`。
+
+## 插件开发与多账号
+
+每条消息、通知和申请都绑定接收它的账号。多账号场景优先用 `e.reply()`、`e.bot`、`e.group` 和 `e.friend`。喵崽已登录的主账号保持默认。跳过主框架登录时，首个在线的 OneBot 账号作为默认账号，断线后切换到仍在线的 OneBot 账号。相同账号的新连接会接管原连接。
+
+- `e.bot.sendApi(action, params)` 返回完整响应。同步请求成功时 `e.bot.api.SendApi(action, params)` 返回业务数据。异步受理会保留回执，最终执行结果由协议端决定。断线立即结束等待，单次请求超时为 60 秒。
+- `await e.getReply?.()` 获取引用原消息，`e.source.time` 为真实发送时间。群、好友及账号对象均支持 `getMsg(id)` 和 `getForwardMsg(id)`。历史查询可用 `getChatHistory(seq, count, expandReply, reverseOrder)`。
+- 群和私聊的普通文件段走专用上传接口，可指定 `name`。合并转发中的文件保留在节点内。混合发送按转发、文件、普通消息的顺序处理，返回的多个消息 ID 可直接交给 `recallMsg`。跨机部署时，本地绝对路径必须对协议端可见，也可使用协议端支持的 URL 或 Base64。
+- 只收到群上传或离线文件通知时会补发文件消息。相同来源、相同文件 ID 在两种上报方式之间短时去重。
+- 群对象提供 `getNotice`、`sendNotice`、`setReaction`、`delReaction`、`getReactionUsers`、`getTodoList`、`setTodo`、`completeTodo`、`cancelTodo` 和 `fs`。群文件支持 `fs.ls`、`fs.df`、`fs.mkdir`、`fs.rmdir`、`fs.upload(file, folder, name)`、`fs.download`、`fs.rm`。这些扩展依赖协议端支持，调用失败可通过捕获异常读取 `error.retcode`。
+
+### 本地回归
+
+在已安装 Lain-plugin 和依赖的 Miao-Yunzai 根目录执行 `node --test plugins/Lain-plugin/tests/onebot.test.js`。测试使用 Node.js 24 的模块钩子及本机回环 WebSocket，不需要登录 QQ 或连接 Redis。
