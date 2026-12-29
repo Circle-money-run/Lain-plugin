@@ -4,6 +4,12 @@ autoConnect: true
 parallel_load: false
 sign_api_addr: ""
 
+# 登录安全验证服务配置（滑块 / 设备锁 / 安全核验同出口 IP 隧道）
+verify:
+  endpoint: "https://qverify.94278.top"
+  mode: "key"
+  key: "mqv_3b060aea5106228c1e4fd8fe40a752bb76c16c25b7f9a822"
+
 # 透传给独立 ICQQClient 的额外配置（如 log_level、cache_group_member、font_id 等）
 bot: {}
 
