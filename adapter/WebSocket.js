@@ -1,13 +1,8 @@
 import express from 'express'
-import fs from 'fs'
 import { createServer } from 'http'
 import Cfg from '../lib/config/config.js'
 import WS from 'ws'
 import OneBot, { OneBotv11WS } from './OneBotv11/index.js'
-import LagrangeCore from './LagrangeCore/index.js'
-import ComWeChat from './WeChat/index.js'
-import shamrock from './shamrock/index.js'
-import LLOneBot from './LLOneBot/index.js'
 
 class WebSocket {
   constructor () {
@@ -15,11 +10,9 @@ class WebSocket {
     this.port = Cfg.port
     this.host = Cfg.Server.host || '127.0.0.1'
     this.path = {
-      '/Shamrock': shamrock,
-      '/ComWeChat': ComWeChat,
-      '/LagrangeCore': LagrangeCore,
-      '/LLOneBot': LLOneBot,
-      '/OneBotv11': OneBotv11WS
+      '/OneBotv11': OneBotv11WS,
+      '/LLOneBot': OneBotv11WS,
+      '/LagrangeCore': OneBotv11WS
     }
   }
 

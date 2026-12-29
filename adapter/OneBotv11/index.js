@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto'
 import path from 'path'
 import { WebSocketServer } from 'ws'
 import common from '../../lib/common/common.js'
-import { faceMap, pokeMap } from '../../model/shamrock/face.js'
+import { faceMap, pokeMap } from '../../model/face.js'
 import api from './api.js'
 
 class OneBotv11 {

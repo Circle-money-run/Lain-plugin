@@ -1,6 +1,9 @@
-# OneBot v11 与 LLOneBot
+# OneBot v11 适配器
 
-`Lain-plugin` 提供通用 **OneBot v11**（反向 WebSocket 与正向 WebSocket 客户端）以及 **LLOneBot** 反向 WebSocket 接入点，适用于 NapCat、LLOneBot、ws-plugin、Lagrange.OneBot 等遵循 OneBot v11 协议的实现端。
+`Lain-plugin` 通过 **OneBot v11**（`e.adapter === 'OneBotv11'`）统一支持反向 WebSocket 与正向 WebSocket 客户端，适用于 NapCat、LLOneBot、Lagrange.OneBot、ws-plugin 等遵循 OneBot v11 协议的实现端。
+
+> [!NOTE]
+> 原独立的 `LLOneBot` 与 `LagrangeCore` 适配器已并入 `OneBotv11`。旧的反向 WebSocket 路径 `/LLOneBot` 和 `/LagrangeCore` 仍作为兼容别名映射到 `OneBotv11`，既有客户端无需修改配置即可继续连接。
 
 [反向 WebSocket 接入](#反向-websocket-接入) · [正向 WebSocket 客户端](#正向-websocket-客户端) · [跨主机连接说明](#跨主机连接说明) · [注意事项](#注意事项)
 
@@ -8,18 +11,21 @@
 
 插件内置的 WebSocket 服务默认监听 `127.0.0.1:2955`（由 `plugins/Lain-plugin/config/config/Config-Server.yaml` 的 `host` 与 `port` 控制）。
 
-在你的 OneBot 实现端启用 **反向 WebSocket（Reverse WebSocket）**，填写对应地址：
+在你的 OneBot v11 实现端启用 **反向 WebSocket（Reverse WebSocket）**，填写地址：
 
-| 协议端 / 接入点 | 默认反向 WS 地址 | `e.adapter` 标识 |
-| --- | --- | --- |
-| 通用 OneBot v11（推荐 NapCat 等） | `ws://127.0.0.1:2955/OneBotv11` | `OneBotv11` |
-| LLOneBot（兼容多数 OneBot v11 客户端） | `ws://127.0.0.1:2955/LLOneBot` | `LLOneBot` |
+```text
+ws://127.0.0.1:2955/OneBotv11
+```
+
+兼容旧路径（均由 `OneBotv11` 处理）：
+- `ws://127.0.0.1:2955/LLOneBot`
+- `ws://127.0.0.1:2955/LagrangeCore`
 
 地址结构说明：
 - `ws://`：固定协议头（经由 TLS 反向代理暴露到公网时客户端填写 `wss://`）。
 - `127.0.0.1`：本机地址；若协议端与 Miao-Yunzai 不在同一台主机，请改为服务器 IP 或域名，并参考下方[跨主机连接说明](#跨主机连接说明)。
 - `:2955`：对应 `Config-Server.yaml` 中的 `port`，修改端口后重启云崽并同步修改客户端地址。
-- `/OneBotv11` 或 `/LLOneBot`：固定路径，区分大小写，不可省略或错拼。
+- `/OneBotv11`（或兼容路径 `/LLOneBot`、`/LagrangeCore`）：区分大小写，不可省略。
 
 连接建立且收到 `lifecycle` 元事件后，适配器会自动拉取好友列表、群列表与群成员信息并注册 `Bot[<QQ号>]`。
 
@@ -53,5 +59,4 @@ Client:
 ## 注意事项
 
 - **LLOneBot 点赞兼容**：如果使用 LLOneBot 接入并配合椰奶插件点赞，请使用适配版椰奶：[lylnspace/yenai-plugin](https://gitee.com/lylnspace/yenai-plugin)。
-- **Lagrange.OneBot / Shamrock**：两者也各自提供独立接入路径 `/LagrangeCore` 与 `/Shamrock`，详见 [Lagrange.Core 指南](Lagrange.Core.md) 与 [Shamrock 指南](Shamrock.md)。
 - **跳过主框架登录**：仅通过 OneBot 运行时，可在云崽 `config/config/bot.yaml` 设置 `skip_login: true`。

@@ -61,50 +61,6 @@ export class admin extends plugin {
           msg = msg === '开启'
           this.yamlData('Config-Adapter', 'Stdin.state', msg)
         }
-      },
-      {
-        regex: /#(Lain|铃音)设置三叶草url/i,
-        action: (msg) => {
-          this.yamlData('Config-Adapter', 'Shamrock.baseUrl', msg)
-        }
-      },
-      {
-        regex: /#(Lain|铃音)设置三叶草token/i,
-        action: (msg) => {
-          this.yamlData('Config-Adapter', 'Shamrock.token', msg)
-        }
-      },
-      {
-        regex: /#(Lain|铃音)设置三叶草git/i,
-        action: (msg) => {
-          this.yamlData('Config-Adapter', 'Shamrock.githubKey', msg)
-        }
-      },
-      {
-        regex: /#(Lain|铃音)设置PC微信名称/i,
-        action: (msg) => {
-          this.yamlData('Config-Adapter', 'ComWeChat.name', msg)
-        }
-      },
-      {
-        regex: /#(Lain|铃音)设置PC微信好友/i,
-        action: (msg) => {
-          msg = msg === '开启' ? 1 : 0
-          this.yamlData('Config-Adapter', 'ComWeChat.autoFriend', msg)
-        }
-      },
-      {
-        regex: /#(Lain|铃音)设置微信名称/i,
-        action: (msg) => {
-          this.yamlData('Config-Adapter', 'WeXin.name', msg)
-        }
-      },
-      {
-        regex: /#(Lain|铃音)设置微信好友/i,
-        action: (msg) => {
-          msg = msg === '开启' ? 1 : 0
-          this.yamlData('Config-Adapter', 'WeXin.autoFriend', msg)
-        }
       }
     ]
 
@@ -150,7 +106,7 @@ export class admin extends plugin {
           line: 'HTTP端口',
           hint: '#铃音设置端口2955',
           status: Server.port ? '已设置' : '未设置',
-          desc: 'HTTP端口，ComWeChat、Shamrock、QQBot临时文件使用'
+          desc: 'HTTP与WebSocket共用端口，OneBotv11、QQBot临时文件使用'
         },
         {
           line: '服务器公网IP',
@@ -187,66 +143,6 @@ export class admin extends plugin {
           hint: '#铃音设置标准输入名称 标准输入',
           status: Cfg.getAdapter().Stdin.name,
           desc: '椰奶状态、土块状态中显示名称'
-        }
-      ]
-    })
-
-    ul.push({
-      title: 'Shamrock',
-      li: [
-        {
-          line: '主动HTTP Url',
-          hint: '#铃音设置三叶草url http://127.0.0.1:5700',
-          status: Cfg.getAdapter().Shamrock.baseUrl ? '已设置' : '未设置',
-          desc: '暂未实现'
-        },
-        {
-          line: '鉴权Token',
-          hint: '#铃音设置三叶草token abc123',
-          status: Cfg.getAdapter().Shamrock.token ? '已设置' : '未设置',
-          desc: 'HTTP请求鉴权token，如果开放公网强烈建议配置'
-        },
-        {
-          line: 'Github Token',
-          hint: '#铃音设置三叶草Git abc123',
-          status: Cfg.getAdapter().Shamrock.githubKey ? '已设置' : '未设置',
-          desc: 'Github personal access token, 用于查看和下载shamrock版本信息'
-        }
-      ]
-    })
-
-    ul.push({
-      title: 'ComWeChat',
-      li: [
-        {
-          line: '名称',
-          hint: '#铃音设置PC微信名称 ComWeChat',
-          status: Cfg.getAdapter().ComWeChat.name || '未设置',
-          desc: '椰奶状态、土块状态中显示名称'
-        },
-        {
-          line: '自动同意好友',
-          hint: '#铃音设置PC微信好友 开启/关闭',
-          status: Cfg.getAdapter().ComWeChat.autoFriend,
-          desc: 'Windows版本的微信适配器'
-        }
-      ]
-    })
-
-    ul.push({
-      title: 'WeXin',
-      li: [
-        {
-          line: '名称',
-          hint: '#铃音设置微信名称 ComWeChat',
-          status: Cfg.getAdapter().WeXin.name || '未设置',
-          desc: '椰奶状态、土块状态中显示名称'
-        },
-        {
-          line: '自动同意好友',
-          hint: '#铃音设置微信好友 开启/关闭',
-          status: Cfg.getAdapter().WeXin.autoFriend,
-          desc: 'Web(网页版)版本的微信适配器'
         }
       ]
     })

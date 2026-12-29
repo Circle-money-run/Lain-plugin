@@ -2,7 +2,7 @@ import fs from "fs";
 import _ from "lodash";
 import path from "path";
 import YAML from "yaml";
-import { accounts } from "../../lib/config/accounts.js";
+import { accounts, effectiveConfig } from "../../lib/config/accounts.js";
 import { transport } from "./proxy.js";
 import forward from "../../model/tool.js";
 import common from "../../lib/common/common.js";
@@ -59,7 +59,7 @@ export default class Discord {
         this.adapter = "Discord";
         this.botCfg = YAML.parse(fs.readFileSync(path.join(process.cwd(), 'config', 'config', 'bot.yaml'), 'utf8'));
         const cfg = accounts.read("Discord");
-        if (auto && cfg.autoConnect) { this.autoConnect().catch(() => common.error("Lain-plugin", "Discord自动连接失败")); }
+        if (auto && cfg.bot.some(item => effectiveConfig(cfg, item).autoConnect)) { this.autoConnect().catch(() => common.error("Lain-plugin", "Discord自动连接失败")); }
     }
 
     /**
@@ -68,20 +68,44 @@ export default class Discord {
      */
     async autoConnect() {
         const cfg = accounts.read("Discord");
-        if (!cfg.bot || cfg.bot.length === 0) {
-            common.warn(`Lain-plugin`, "Discord配置文件中未找到bot配置");
-            common.info(`Lain-plugin`, `请在本机 Account.yaml 配置Discord`);
+        const targets = cfg.bot.filter(item => effectiveConfig(cfg, item).autoConnect);
+        if (!targets.length) {
+            if (!cfg.bot.length) {
+                common.warn(`Lain-plugin`, "Discord配置文件中未找到bot配置");
+                common.info(`Lain-plugin`, `请在本机 Account.yaml 配置Discord`);
+            }
             return false;
         }
-        else {
-            for (const item of cfg.bot) {
-                if (Bot?.adapter?.includes(`${item.uin}`)) { continue; }
-
-                await this.connect(item.token);
-            }
+        for (const item of targets) {
+            if (Bot?.adapter?.includes(`${item.uin}`)) { continue; }
+            await this.connect(item.token);
         }
 
         return true;
+    }
+
+    static async reconnect(force = false) {
+        const cfg = accounts.read("Discord");
+        transport(cfg).close().catch(() => {});
+        let started = 0;
+        let failed = 0;
+        let skipped = 0;
+        for (const item of cfg.bot) {
+            const active = item.uin && Bot[item.uin]?.adapter === "Discord" ? Bot[item.uin] : null;
+            if (!force && active) {
+                skipped++;
+                continue;
+            }
+            if (force && active) {
+                if (!await active.stop()) {
+                    failed++;
+                    continue;
+                }
+            }
+            if (await new Discord(false).connect(item.token)) started++;
+            else failed++;
+        }
+        return { started, failed, skipped, total: cfg.bot.length };
     }
 
     /**
@@ -192,6 +216,7 @@ export default class Discord {
         const endTime = Date.now();
 
         // 更新配置文件中的bot信息
+        this.lastAccount = { uin: id, name: Bot[id].nickname };
         try {
             accounts.update("Discord", cfg => {
                 const item = cfg.bot.find(item => item.token === token);
@@ -441,7 +466,7 @@ export default class Discord {
      * @returns {Object} | 返回构造好的消息对象
      */
     async toDiscordMessage(data, message, quote = false) {
-        const cfg = accounts.read("Discord");
+        const cfg = effectiveConfig(accounts.read("Discord"), data?.self_id);
         if (!Array.isArray(message)) { message = [message]; }
 
         let content = "";
@@ -1185,5 +1210,5 @@ function getUserInfo(id, user_id) {
 common.info("Lain-plugin", "Discord适配器加载成功");
 
 function messageLog(text = "") {
-    return /#dc(?:设置|代理|反代)/i.test(text) ? "[Discord私密指令]" : String(text).replace(/(https?:\/\/[^\s?]+)\?[^\s)]*/gi, "$1");
+    return /#DC(?:设置|添加|代理|反代)/i.test(text) ? "[Discord私密指令]" : String(text).replace(/(https?:\/\/[^\s?]+)\?[^\s)]*/gi, "$1");
 }

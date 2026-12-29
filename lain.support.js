@@ -11,9 +11,6 @@ const parent = { 连接: 'QQBot', MD: 'QQBot', 数字模式: 'MD', 小按钮: 'Q
 
 // 仅匹配插件实际处理的结果；具体设置优先于账号接入。
 const results = [
-  [/^#(?:三叶草|shamrock)(?:版本|更新日志|(?:发布|测试)?(?:安装包|apk))$|^#铃音设置三叶草/i, '三叶草'],
-  [/^#微信(?:登[录陆]|账号|删除.*)$|^#铃音设置(?:PC)?微信/, '微信'],
-  [/^#(?:重载|重新加载)资源/, '管理'],
   [/^#铃音设置标准输入.*/, '控制台'],
   [/^#铃音设置(?:(?:端口|IP|url|文件过期时间).*)?$/, '全局'],
   [/^#QQ(?:群|Bot|频道)小按钮\s*(?:\d+\s*[:：]\s*)?(?:开|关|默认)\s*$/i, '小按钮'],
@@ -23,8 +20,10 @@ const results = [
   [/^#QQ(?:群|Bot|频道)?设置\s*[01][:：]/i, '连接'],
   [/^#(?:Lain|铃音)(?:强制)?重连(?:QQ|群|频道)Bot$/, '连接'],
   [/^#QQ(?:群|Bot|频道)账号$/i, 'QQBot'],
-  [/^#kook(?:设置.*|(?:开启|关闭|禁用)(?:卡片|按钮)发送|(?:开启|启用|关闭|禁用)自动连接|\d*[上下]线|(?:状态)?列表)$/i, 'KOOK'],
-  [/^#dc(?:代理.*|反代.*|重连|账号|设置.*|(?:开启|关闭|禁用)按钮发送|(?:开启|启用|关闭|禁用)自动连接|\d*[上下]线|(?:状态)?列表)$/i, 'Discord'],
+  [/^#KO(?:OK)?(?:(?:设置|添加).*|删除\s*\d+|(?:强制)?重连|\d*(?:开启|启用|关闭|禁用|默认)(?:卡片|按钮)发送|\d*(?:开启|启用|关闭|禁用|默认)自动连接|\d*[上下]线|(?:状态)?列表|账号)$/i, 'KOOK'],
+  [/^#DC(?:代理.*|反代.*|(?:强制)?重连|账号|(?:设置|添加).*|删除\s*\d+|\d*(?:开启|启用|关闭|禁用|默认)(?:按钮发送|自动连接)|\d*[上下]线|(?:状态)?列表)$/i, 'Discord'],
+  [/^#TG(?:代理.*|反代.*|(?:强制)?重连|账号|(?:设置|添加).*|删除\s*\d+|\d*(?:开启|启用|关闭|禁用|默认)(?:按钮发送|自动连接)|\d*[上下]线|(?:状态)?列表)$/i, 'Telegram'],
+  [/^#(?:Lain|铃音)(?:强制)?重连(KO|KOOK|DC|Discord|TG|Telegram)$/i, '管理'],
   [/^#(?:Lain|铃音)(?:强制)?更新(?:日志)?$/i, '管理'],
   [/^#(?:(?:设置|(?:强制)?(?:删除|取消))主人.*|(?:禁用|启用|恢复)主人)$/, '管理']
 ]
@@ -32,9 +31,19 @@ const results = [
 function platform (prefix, privateChat) {
   const toggle = feature => ['开启', '关闭'].map(op => fill(op + feature, `#${prefix}${op}${feature}`))
   return [
-    privateChat ? [{ label: '状态列表', data: `#${prefix}状态列表`, send: true },
-      fill('按序号上线', `#${prefix}序号上线`), fill('按序号下线', `#${prefix}序号下线`)] : [],
-    toggle('自动连接'), toggle('按钮发送'), prefix === 'kook' ? toggle('卡片发送') : privateChat ? [fill('代理状态', '#dc代理状态'), fill('重连', '#dc重连')] : []
+    [
+      { label: '查看账号', data: `#${prefix}账号`, send: true },
+      fill('重连离线', `#${prefix}重连`),
+      fill('强制重连', `#${prefix}强制重连`)
+    ],
+    privateChat ? [
+      fill('添加账号', `#${prefix}设置`),
+      fill('按序号删除', `#${prefix}删除 `),
+      fill('按序号上下线', `#${prefix}1上线`)
+    ] : [],
+    toggle('自动连接'),
+    toggle('按钮发送'),
+    prefix === 'KO' ? toggle('卡片发送') : privateChat ? [fill('代理状态', `#${prefix}代理状态`), fill('设置代理', `#${prefix}代理 `)] : []
   ]
 }
 
@@ -71,13 +80,9 @@ function rows (key, e) {
       [fill('开启前缀', `#QQBot设置前缀 ${target}开启`), fill('关闭前缀', `#QQBot设置前缀 ${target}关闭`)],
       privateChat ? ['QQ图床', '防倒卖', '防倒卖群号'].map(name => fill(name, `#QQBot设置${name} ${target}`)) : []
     ]
-    case 'KOOK': return platform('kook', privateChat)
-    case 'Discord': return platform('dc', privateChat)
-    case '三叶草': return [[fill('查看版本', '#三叶草版本'), fill('安装包', '#三叶草测试安装包')]]
-    case '微信': return [
-      ...['PC微信', '微信'].map(name => [fill(`${name}昵称`, `#铃音设置${name}名称 `), fill(`${name}好友`, `#铃音设置${name}好友开启`)]),
-      privateChat ? [fill('登录', '#微信登录'), fill('查看账号', '#微信账号')] : []
-    ]
+    case 'KOOK': return platform('KO', privateChat)
+    case 'Discord': return platform('DC', privateChat)
+    case 'Telegram': return platform('TG', privateChat)
     case '管理': return [
       [version, { label: '更新日志', data: '#铃音更新日志', send: true }],
       [fill('更新插件', '#铃音更新'), fill('设置主人', '#设置主人')]
@@ -113,7 +118,7 @@ export default class Button {
 
   menu (e) {
     const lines = [[id, /版本$/.test(e.msg) ? home : version]]
-    if (e.isMaster) lines.push([go('全局'), go('控制台'), go('管理')], [go('QQBot'), go('KOOK'), go('Discord')], [go('三叶草'), go('微信')])
+    if (e.isMaster) lines.push([go('全局'), go('控制台'), go('管理')], [go('QQBot'), go('KOOK'), go('Discord'), go('Telegram')])
     return keyboard(lines)
   }
 

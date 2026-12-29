@@ -1,13 +1,24 @@
 # 每个平台的 bot 数组按上线序号排列，令牌请仅在本机填写。
+# bot 项支持对象写法 { id, name, uin, token }，也支持直接填写令牌字符串（首次上线后自动补全信息）。
 Kook:
-  bot: [] # 示例: [{ id: 1, name: "", uin: "", token: "" }]
-  autoConnect: true # 关闭后使用 #kook1上线
+  bot: [] # 示例: ["替换为机器人令牌"] 或 [{ id: 1, name: "", uin: "", token: "" }]
+  autoConnect: true # 关闭后使用 #KO1上线
   sendCard: false
   sendButton: false
 
 Discord:
   proxy: "" # HTTP(S) 正向代理，REST 与网关共用
   reverseProxy: "" # REST 反代地址，或包含 api、gateway、cdn、media 的映射
-  bot: [] # 示例: [{ id: 1, name: "", uin: "", token: "" }]
-  autoConnect: false # 关闭后使用 #dc1上线
+  bot: [] # 示例: ["替换为机器人令牌"]
+  autoConnect: true # 关闭后使用 #DC1上线
   sendButton: false
+
+Telegram:
+  proxy: "" # HTTP(S) 正向代理
+  reverseProxy: "" # Bot API 反代地址，默认 https://api.telegram.org
+  bot: [] # 示例: ["替换为机器人令牌"]
+  autoConnect: true # 关闭后使用 #TG1上线
+  sendButton: false
+  image:
+    width: 1280 # 超过该宽度或高度时改用文件发送，保持原图清晰度
+    height: 1280
