@@ -150,10 +150,71 @@ test('拒绝未知账号、重复行和无效参数，校验失败时整份表�
     assert.equal(read(), sample)
   }
   assert.equal(save({ 'QQBot.accounts': [{ appid }, { appid }] }).ok, false)
-  assert.equal(save({ 'QQBot.accounts': [] }).ok, true)
+  assert.match(save({ 'QQBot.accounts': [] }).message, /刷新/)
   assert.equal(load().QQBot.accounts.length, 2)
   assert.equal(read(), sample)
   assert.deepEqual(panel(context, 'token:\n').load().QQBot.accounts, [])
+})
+
+test('锅巴删除一行并修改保留账号，刷新后仅保留未删除的账号、密钥和注释', context => {
+  const { load, read, save, account } = panel(context)
+  const data = load()
+  data.QQBot.accounts.pop()
+  data.QQBot.accounts[0].port = 8081
+  const result = save(JSON.parse(JSON.stringify(data)))
+  assert.equal(result.ok, true, result.message)
+  assert.match(result.message, /已删除 1 个 QQBot.*重启/)
+  assert.doesNotMatch(result.message, /自动生效|强制重连/)
+  assert.deepEqual(load().QQBot.accounts.map(row => row.appid), ['102030405'])
+  assert.deepEqual(account(), { ...YAML.parse(sample).token['102030405'], port: 8081 })
+  assert.match(read(), /# 保留未加引号的账号和注释/)
+  assert.doesNotMatch(read(), /102030406|accountVersion/)
+})
+
+test('锅巴点号键提交可删除数字键账号和最后一行，清空后可再次保存', context => {
+  const { load, read, save } = panel(context)
+  const removeFirst = () => {
+    const { accounts, accountVersion } = load().QQBot
+    return save({ 'QQBot.accounts': accounts.slice(1), 'QQBot.accountVersion': accountVersion })
+  }
+  assert.equal(removeFirst().ok, true)
+  assert.doesNotMatch(read(), /102030405|fixture/)
+  assert.deepEqual(load().QQBot.accounts.map(row => row.appid), ['102030406'])
+  assert.equal(removeFirst().ok, true)
+  assert.deepEqual(YAML.parse(read()), { smallbtn: true, token: {} })
+  assert.deepEqual(load().QQBot.accounts, [])
+  assert.equal(save(load()).ok, true)
+})
+
+test('局部提交、缺少列表和无效行不会误删，过期页面无法删除其他人刚改过的账号', context => {
+  const { load, read, save, account } = panel(context)
+  const stale = load()
+  stale.QQBot.accounts = []
+  const invalid = load()
+  invalid.QQBot.accounts.pop()
+  invalid.QQBot.accounts[0].port = -1
+  assert.equal(save(invalid).ok, false)
+  assert.equal(save({ QQBot: { accountVersion: stale.QQBot.accountVersion } }).ok, true)
+  assert.equal(save({ QQBot: { ...stale.QQBot, accounts: null } }).ok, false)
+  assert.equal(read(), sample)
+  assert.equal(save({ 'QQBot.accounts': [{ appid: '102030405', port: 9100 }] }).ok, true)
+  const latest = read()
+  assert.equal(account().port, 9100)
+  const result = save(stale)
+  assert.equal(result.ok, false)
+  assert.match(result.message, /配置已变更.*刷新/)
+  assert.equal(read(), latest)
+  assert.equal(load().QQBot.accounts.length, 2)
+})
+
+test('批量移除只删除面板展示的账号，保留其他配置', context => {
+  const { load, read, save } = panel(context, sample + '  local-name:\n    appid: "102030407"\n')
+  const data = load()
+  data.QQBot.accounts = []
+  const result = save(data)
+  assert.equal(result.ok, true, result.message)
+  assert.match(result.message, /已删除 2 个/)
+  assert.deepEqual(YAML.parse(read()).token, { 'local-name': { appid: '102030407' } })
 })
 
 test('锅巴按旧版全局设置回填群提示，单个账号可独立关闭并清除群号', context => {

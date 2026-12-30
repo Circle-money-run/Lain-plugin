@@ -176,8 +176,9 @@ Telegram:
 ### 使用规则与安全边界
 
 - **仅向可信管理员开放**：修改 `Server.host` 可能暴露服务到公网；修改正向 WS 或 Discord / Telegram 代理/反代地址可能导致凭据发往目标服务器。
-- **密钥与账号增删仅限本机或主人私聊**：锅巴表单不回显也不保存 `secret`、Bot `token`、含用户名/密码的代理地址，以及 `Config-Server.yaml` 中的 `auth.token`、`auth.headers`、`Client.token` 和 TLS 私钥/证书路径（`https.key` / `https.cert`）。QQBot、KOOK、Discord、Telegram 子表单只能编辑已存在的账号，增删行不会增删机器人账号。
-- **空值不清除**：在文本框留空提交不会清空原配置；清空 URL、白名单列表、带认证代理或删除账号请直接编辑本机 YAML 文件。
+- **密钥管理**请在本机操作。锅巴表单不回显或编辑 `secret`、Bot `token`、含用户名或密码的代理地址，以及 `Config-Server.yaml` 中的 `auth.token`、`auth.headers`、`Client.token` 和 TLS 私钥或证书路径（`https.key` / `https.cert`）。
+- **[删除 QQBot 账号](QQBot.md#锅巴配置)** 时，在账号列表点减号并确认，保存后会移除该账号的本地配置和密钥。允许清空列表。重启云崽后断开连接。打开面板后账号配置若发生变化，请刷新再操作。KOOK、Discord、Telegram 和 ICQQ 子表单仍只编辑已有账号。
+- **留空保留原值**。清空 URL、白名单列表或带认证代理请直接编辑本机 YAML 文件。
 - **特殊下拉项行为**：
   - QQBot 小按钮选择「跟随全局」会移除该账号的 `smallbtn` 覆盖项。
   - QQBot Markdown 模式选择「使用数字类型」会移除 `markdown.mode`，恢复按 `markdown.type` 运行。
