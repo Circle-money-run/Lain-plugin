@@ -144,7 +144,12 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
   }
   const template = mode === 'template' && config.id
   const flush = () => {
-    if (!manual && !content && !originals.length && !buttons.length) return
+    if (!manual && !buttons.length && !content.trim() && originals.every(i => i.type === 'text')) {
+      content = ''
+      originals = []
+      markdownImages = 0
+      return
+    }
     if (config.inlineButtons === true && !manual && mode !== 'template') {
       const retained = []
       for (const row of buttons) {
