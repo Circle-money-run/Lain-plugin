@@ -51,6 +51,7 @@ export function setupLogin (bot, {
   dataDir,
   onOnline,
   onOffline,
+  onLoginError,
   isCurrent,
   fetchImpl = fetch,
   WebSocketImpl = WebSocket
@@ -416,6 +417,7 @@ export function setupLogin (bot, {
 
   bot.on('system.login.error', data => {
     if (!isCurrent()) return
+    onLoginError?.()
     const wasOnline = bot.isOnline()
     if (!reconnect.fail(data)) return
     if (wasOnline && !bot.isOnline()) onOffline?.()
@@ -434,8 +436,7 @@ export function setupLogin (bot, {
   bot.on('system.online', () => {
     if (!isCurrent()) return
     bot.logger = logger
-    onOnline?.()
-    reconnect.online()
+    if (onOnline?.() !== false) reconnect.online()
   })
 
   return reconnect

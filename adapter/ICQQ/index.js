@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { syncContacts, releaseContacts } from '../../lib/common/contacts.js'
 import { loadStandaloneIcqq, hasStandaloneIcqq } from './icqq.js'
 import { createICQQClient } from './client.js'
 import { setupLogin } from './login.js'
@@ -61,8 +62,8 @@ export default class IcqqManager {
     const id = Number(uin)
     const entry = this.#clients.get(id)
     if (!entry) return '离线'
-    if (entry.state === '下线中') return '下线中'
-    return entry.bot?.isOnline?.() ? '在线' : entry.state
+    if (entry.state === '在线' && Bot[id] !== entry.proxy) return '离线'
+    return entry.state
   }
 
   info (uin) {
@@ -114,16 +115,18 @@ export default class IcqqManager {
     return results
   }
 
-  #syncMaps (id, sdk) {
-    try {
-      for (const [gid, g] of sdk.gl || []) Bot.gl?.set(gid, { ...g, uin: id })
-      for (const [fid, f] of sdk.fl || []) Bot.fl?.set(fid, { ...f, uin: id })
-      for (const [gid, members] of sdk.gml || []) Bot.gml?.set(gid, members)
-    } catch {}
+  #occupied (id) {
+    const current = Bot[id]
+    const taken = current ? current !== this.#clients.get(id)?.proxy : Bot.uin === id
+    if (taken) warn(`账号 ${id} 已被占用，跳过 ICQQ 注册`)
+    return taken
   }
 
-  #remove (id) {
-    if (Bot[id]?.adapter === 'ICQQ') delete Bot[id]
+  #remove (entry) {
+    const { id, proxy } = entry
+    releaseContacts(proxy)
+    if (Bot[id] !== proxy) return
+    delete Bot[id]
     if (Array.isArray(Bot.adapter)) {
       const idx = Bot.adapter.indexOf(id)
       if (idx !== -1) Bot.adapter.splice(idx, 1)
@@ -161,10 +164,8 @@ export default class IcqqManager {
   async connect (rawAccount, { send } = {}) {
     const account = parseAccountSpec(rawAccount)
     const id = Number(account.uin)
-    if (Bot.uin === id && Bot[id]?.adapter !== 'ICQQ') {
-      warn(`账号 ${id} 已被 Miao-Yunzai 主框架登录，已跳过（如需由 Lain-plugin 独立接管请在 bot.yaml 开启 skip_login: true）`)
-      return false
-    }
+    const previous = this.#clients.get(id)
+    if (previous?.state === '下线中' || this.#occupied(id)) return false
 
     const cfg = this.config()
     const loaded = await this.#loadPackage(cfg)
@@ -175,9 +176,9 @@ export default class IcqqManager {
       return false
     }
 
-    if (this.#clients.has(id)) {
-      await this.stop(id)
-    }
+    if (this.#clients.get(id) !== previous) return false
+    if (previous) await this.stop(id)
+    if (this.#clients.has(id) || this.#occupied(id)) return false
 
     const dataDir = path.join(this.#options.dataRoot ?? path.join(process.cwd(), 'data', 'lain-icqq'), String(id))
     const opts = {
@@ -210,14 +211,19 @@ export default class IcqqManager {
     const onOffline = () => {
       if (!isCurrent()) return
       entry.state = '重连中'
-      this.#remove(id)
+      this.#remove(entry)
     }
     const onOnline = () => {
-      if (!isCurrent()) return
+      if (!isCurrent()) return false
+      if (this.#occupied(id)) {
+        void this.stop(id)
+        return false
+      }
       entry.state = '在线'
       Bot[id] = proxy
       if (Array.isArray(Bot.adapter) && !Bot.adapter.includes(id)) Bot.adapter.push(id)
-      this.#syncMaps(id, bot)
+      syncContacts(proxy)
+      entry.finish?.(true)
       mark(`${bot.nickname || id}(${id}) 独立 ICQQ 已上线`)
     }
 
@@ -232,16 +238,17 @@ export default class IcqqManager {
       dataDir,
       onOnline,
       onOffline,
+      onLoginError: () => entry.finish?.(false),
       isCurrent
     })
     entry.reconnect = reconnect
 
-    const proxy = this.#makeBotProxy(id, bot, loaded, reconnect.manualLogin, () => this.stop(id))
+    const proxy = this.#makeBotProxy(id, bot, loaded, reconnect.manualLogin, () => isCurrent() && this.stop(id))
     entry.proxy = proxy
 
     for (const type of ['message', 'notice', 'request']) {
       bot.on(type, data => {
-        if (!isCurrent()) return
+        if (!isCurrent() || Bot[id] !== proxy) return
         data.adapter = 'ICQQ'
         data.self_id = id
         data.bot = proxy
@@ -252,40 +259,32 @@ export default class IcqqManager {
       })
     }
 
-    const onlinePromise = new Promise(resolve => {
-      const done = ok => {
-        clearTimeout(timer)
-        bot.off('system.online', onOk)
-        bot.off('system.login.error', onFail)
-        resolve(ok)
-      }
-      const onOk = () => done(true)
-      const onFail = () => done(false)
-      const timer = setTimeout(() => done(false), this.#options.loginTimeout ?? 180000)
-      timer.unref?.()
-      bot.once('system.online', onOk)
-      bot.once('system.login.error', onFail)
-    })
-
-    Promise.resolve(bot.login(id, account.password)).catch(err => {
+    const online = new Promise(resolve => { entry.finish = resolve })
+    const timer = setTimeout(entry.finish, this.#options.loginTimeout ?? 180000, false)
+    timer.unref?.()
+    Promise.resolve().then(() => isCurrent() && bot.login(id, account.password)).catch(err => {
+      entry.finish?.(false)
       error(`[${id}] 登录异常：${err?.message || err}`)
     })
 
-    const ok = await onlinePromise
+    const ok = await online
+    clearTimeout(timer)
+    delete entry.finish
     if (!ok && isCurrent() && !bot.isOnline?.()) {
       entry.state = '离线'
     }
-    return ok
+    return ok && Bot[id] === proxy
   }
 
   async stop (uin) {
     const id = Number(uin)
     const entry = this.#clients.get(id)
-    if (!entry) return false
+    if (!entry || entry.state === '下线中') return false
     entry.state = '下线中'
+    entry.finish?.(false)
     this.#waiters.delete(id)
     entry.reconnect?.stop('手动下线')
-    this.#remove(id)
+    this.#remove(entry)
     try {
       await Promise.race([
         Promise.resolve(entry.bot.logout?.()).catch(() => {}),
@@ -293,7 +292,7 @@ export default class IcqqManager {
       ])
     } catch {}
     try { entry.bot.terminate?.() } catch {}
-    this.#clients.delete(id)
+    if (this.#clients.get(id) === entry) this.#clients.delete(id)
     info(`账号 ${id} 已下线`)
     return true
   }
