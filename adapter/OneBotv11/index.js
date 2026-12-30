@@ -1,5 +1,6 @@
 import { WebSocketServer } from 'ws'
 import common from '../../lib/common/common.js'
+import { publishContact, releaseContact, releaseContacts } from '../../lib/common/contacts.js'
 import { faceMap, pokeMap } from '../../model/face.js'
 import { bindApi } from './api.js'
 import { OneBotRPC } from './rpc.js'
@@ -29,7 +30,6 @@ class OneBotv11 {
       if (!this.active || this.id !== id) throw new Error('OneBot 连接已失效')
       return this.account
     })
-    this.published = { gl: new Map(), fl: new Map(), gml: new Map() }
     this.sent = new Map()
     this.fileEvents = new Map()
     this.membersLoading = new Map()
@@ -58,13 +58,12 @@ class OneBotv11 {
     this.memberChanges.clear()
     if (sessions.get(this.id) !== this) return
     sessions.delete(this.id)
-    if (!this.account || Bot[this.id] !== this.account) return
+    if (!this.account) return
+    releaseContacts(this.account)
+    if (Bot[this.id] !== this.account) return
     const index = Bot.adapter.indexOf(this.id)
     if (index !== -1) Bot.adapter.splice(index, 1)
-    for (const type of ['gl', 'fl', 'gml']) {
-      for (const id of this.published[type].keys()) this.releaseContact(type, id)
-      this.account[type].clear()
-    }
+    for (const type of ['gl', 'fl', 'gml']) this.account[type].clear()
     delete Bot[this.id]
     if (Bot.uin === this.id && this.previousDefault) {
       const next = sessions.values().next().value
@@ -388,33 +387,14 @@ class OneBotv11 {
     return log
   }
 
-  // 保留归属
   storeContact (type, id, value) {
-    const shared = Bot[type]
-    const owned = this.published[type]
     this.account[type].set(id, value)
-    if (shared.has(id) && shared.get(id) !== owned.get(id)) return
-    shared.set(id, value)
-    owned.set(id, value)
+    publishContact(this.account, type, id, value)
   }
 
   releaseContact (type, id) {
-    const owned = this.published[type]
     this.account[type].delete(id)
-    if (!owned.has(id)) return
-    const original = owned.get(id)
-    owned.delete(id)
-    const shared = Bot[type]
-    if (shared.get(id) !== original) return
-    shared.delete(id)
-    for (const other of Bot.adapter) {
-      const replacement = Bot[other]?.[type]?.get(id)
-      if (!replacement) continue
-      shared.set(id, replacement)
-      const session = sessions.get(other)
-      if (session?.account === Bot[other]) session.published[type].set(id, replacement)
-      break
-    }
+    releaseContact(this.account, type, id)
   }
 
   cacheContact (type, key, info) {
