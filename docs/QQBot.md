@@ -112,8 +112,8 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 | `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
 | `other.Tips`、`other.Tips-GroupId` | 首次收到群消息时发送的防倒卖提示及展示群号。`false` 关闭（默认），`true` 使用内置提示，字符串指定自定义文案 |
 | `button.priority` | 群聊和单聊的[按钮优先级](#按钮优先级)，默认 `custom` |
-| `markdown.mode` | `auto`、`raw`、`template` 或 `legacy`，优先于 `markdown.type`。群聊含 `at` 且 Markdown 关闭时的自动提升规则见[原生 Markdown](#原生-markdown) |
-| `markdown.type` | 旧数字模式，默认 `0`（关闭常规自动转换；群聊含 `at` 的消息仍会自动按原生 Markdown 发送） |
+| `markdown.mode` | `auto`、`raw`、`template` 或 `legacy`，优先于 `markdown.type`。群聊含 `at` 且 Markdown 关闭时的自动提升规则见[原生 Markdown](#原生-markdown)；单条消息显式指定 `markdownMode` 或 `legacy` 时以单条为准 |
+| `markdown.type` | 旧数字模式，默认 `0`（关闭常规自动转换；未显式指定单条模式且具备图片公网地址时，群聊含 `at` 的消息仍会自动按原生 Markdown 发送） |
 
 只接频道时，使用 `model: 1` 并按权限选择 `allMsg`。同一个机器人同时接入群和频道时用 `model: 0`，不用重复填写 AppID。平台权限限制仍然生效。频道的图片压缩阈值、二维码撤回时间及频道/子频道黑白名单另在 `plugins/Lain-plugin/config/config/Config-QQGuild.yaml` 中配置（详见[配置总览](Configuration.md#4-config-qqguildyamlqq-频道专属配置)）。
 
@@ -199,7 +199,7 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 
 | 命令 | 示例 | 说明 |
 | --- | --- | --- |
-| `#QQBotMD [AppID:]<模式>` | `#QQBotMD auto`<br>`#QQBotMD 102030405:raw`<br>`#QQBotMD 102030405:0` | 切换 Markdown 模式。字符串模式可选 `auto`、`raw`、`template`、`legacy`（写入 `markdown.mode`，保留原 `type` 和模板 ID）；数字 `0`–`4` 切回旧数字模式（写入 `markdown.type` 并移除 `markdown.mode`，`0` 关闭常规自动转换；群聊含 `at` 的消息仍会自动按原生 Markdown 发送）。支持将 `MD` 写成 `markdown` |
+| `#QQBotMD [AppID:]<模式>` | `#QQBotMD auto`<br>`#QQBotMD 102030405:raw`<br>`#QQBotMD 102030405:0` | 切换 Markdown 模式。字符串模式可选 `auto`、`raw`、`template`、`legacy`（写入 `markdown.mode`，保留原 `type` 和模板 ID）；数字 `0`–`4` 切回旧数字模式（写入 `markdown.type` 并移除 `markdown.mode`，`0` 关闭常规自动转换；群聊含 `at` 的消息在未显式指定单条模式且具备图片公网地址时仍会自动按原生 Markdown 发送）。支持将 `MD` 写成 `markdown` |
 | `#QQBot设置MD [AppID:]<模板ID>` | `#QQBot设置MD 102030405_1700000000`<br>`#QQBot设置MD 102030405:102030405_1700000000` | 设置指定账号的模板 ID（固定格式 `9位数字_10位数字`）。不覆盖已设置的 `markdown.mode`；若处于旧数字模式且 `type` 为 `0`，会自动改为 `1` |
 | `#QQBot小按钮 [AppID:]开\|关\|默认` | `#QQBot小按钮 开`<br>`#QQBot小按钮 102030405:关`<br>`#QQBot小按钮 102030405:默认` | 强制开启或关闭指定账号的小按钮；设为 `默认` 会清除账号覆盖，恢复跟随 `token.yaml` 顶层全局 `smallbtn` |
 
@@ -236,10 +236,10 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 
 ### 图片
 
-群聊和单聊未设置 `markdown.mode` 且使用 `markdown.type: 0` 时，不含 `at` 的普通图片由 `Bot.FormatFile` 处理后交给 SDK，无需先搭图床；群聊消息含 `at` 段会自动改用原生 Markdown（图片在上、`@` 与文字在下），图片改走下方图床链路。开启自动 Markdown 转换后，可选官方素材或 QQ 能读取的 URL。默认依次尝试自定义图床、可选的 QQ 图床和临时文件服务；只有 `media: true` 时才先尝试官方图片素材。
+群聊和单聊未设置 `markdown.mode` 且使用 `markdown.type: 0` 时，不含 `at` 的普通图片由 `Bot.FormatFile` 处理后交给 SDK，无需先搭图床；群聊消息含 `at` 段且未显式指定单条模式时，会自动改用原生 Markdown（图片在上、`@` 与文字在下），图片改走下方图床链路。若自动提升的消息含图片，但没有可用的公网图床或临时文件地址（`Bot.imageToUrl`/`Bot.uploadFile`、`other.QQ` 均未配置，且 `baseUrl` 为空、`baseIP` 为 `0.0.0.0` 或回环地址），仍按普通消息发送，由 SDK 原生上传图片。开启自动 Markdown 转换后，可选官方素材或 QQ 能读取的 URL。默认依次尝试自定义图床、可选的 QQ 图床和临时文件服务；只有 `media: true` 时才先尝试官方图片素材。
 
 - **临时文件服务**。编辑 `plugins/Lain-plugin/config/config/Config-Server.yaml`。将 `baseUrl` 设为 QQ 能访问的公网根地址，例如 `https://bot.example.com`，把该域名的 `/api/File/` 路径转发到插件 HTTP 服务，默认是 `http://127.0.0.1:2955/api/File/`。插件会自动生成 16 字节随机 hex 文件名防猜测，并自动拼接路径。未设置 `baseUrl` 时使用 `baseIP` 和 `port` 生成 URL。`0.0.0.0` 不能充当公网取图地址。临时文件默认保留 30 秒（由 `InvalidTime` 控制，到期同步清理内存与磁盘文件），并支持通过 `FileMaxTimes` 限制最大下载次数。监听地址/端口或 HTTPS 变更后需重启。
-- **自定义图床**。实现异步函数 `Bot.imageToUrl(file)`，返回 URL 字符串或 `{ width, height, url }`（也兼容 `url`/`link`/`data.url` 等对象形态）。适配器会校验 URL、在缺宽高时从本地图片读取尺寸；无效结果继续尝试下一家。`url` 必须可供 QQ 获取；旧接口 `Bot.uploadFile` 仅作兼容。ImageBed 等实现可在内部按自身优先级轮询多个图床。
+- **自定义图床**。实现异步函数 `Bot.imageToUrl(file)`，返回 URL 字符串或 `{ width, height, url }`（也兼容 `url`/`link`/`data.url` 等对象形态）。适配器会校验 URL；图床结果已有有效宽高时不会再次读取或下载原图，缺少宽高时才从本地图片读取尺寸；无效结果继续尝试下一家。`url` 必须可供 QQ 获取；旧接口 `Bot.uploadFile` 仅作兼容。ImageBed 等实现可在内部按自身优先级轮询多个图床。自动提升的消息若图床运行时失败、临时文件地址也不是公网地址，图片会降级为普通媒体分段发送。
 - **QQ 图床**。字段为账号下的 `other.QQ`，需要另一个已登录且能发群消息的 QQ 账号。现有实现会尝试向随机群号发送图片，可能产生实际发送行为。建议保持留空，尤其不要用它处理私密图片。
 
 Webhook 只负责接收事件。只转发 `/qqbot/webhook` 时，QQ 仍无法通过该路径读取临时图片。
@@ -277,7 +277,8 @@ markdown:
 ```
 
 - `auto` 优先原生，明确拒绝时若有 `id` 尝试模板，再用普通消息；`raw` 跳过模板；`template` 使用指定模板（请填写 `id`）；`legacy` 关闭自动转换。已发出的部分不会重发。网络超时、限流、未知错误直接抛出。手工 Markdown 与仅有素材引用而没有原图的消息不保证有普通副本。
-- 群聊消息带 `at` 段且 Markdown 配置关闭（`markdown.type: 0` 且未设置 `markdown.mode`）时，为保证真 @ 可用会自动改用原生 Markdown 发送；因此 `type: 0` 并非完全禁用 Markdown。此类消息的图片会排在 `@` 与文字之前，保持旧版普通媒体消息“图片在上、@ 与文字在下”的顺序；显式 `markdown.mode: legacy`、私聊、频道和不含 `at` 的消息不变。Markdown 的 @ 标签使用官方现行格式 `<qqbot-at-user id="<member_openid>" />`。
+- 群聊消息带 `at` 段、Markdown 配置关闭（`markdown.type: 0` 且未设置 `markdown.mode`）且单条消息未显式指定 `markdownMode`/`legacy` 时，为保证真 @ 可用会自动改用原生 Markdown 发送；因此 `type: 0` 并非完全禁用 Markdown。含图片但没有可用公网图床或临时文件地址时保持普通消息发送。图片集中在消息末尾时（如 `at + 文本 + 图片` 或多张连续图片）会将其排在 `@` 与文字之前，保持旧版普通媒体消息“图片在上、@ 与文字在下”的顺序；图片与正文穿插时保持原顺序，避免打乱图文对应关系。显式 `markdown.mode: legacy`、单条显式模式、私聊、频道和不含 `at` 的消息不变。Markdown 的 @ 标签使用官方现行格式 `<qqbot-at-user id="<member_openid>" />`。
+- 自动提升的消息若被平台以 HTTP 400/403/422 明确拒绝（例如未开通原生 Markdown 权限），即使报错文案不含 Markdown/模板关键字，也会逐段回退为普通消息；已成功的分段不重发，限流（429）、超时/网络错误和 5xx 仍直接抛出。回退后的普通消息是否显示真 @ 取决于平台普通群消息的 @ 能力。
 - `media` 默认关闭（上游 `config/defSet/token.yaml` 中为注释的 `# media: false`，不写等同 `false`）。`media: true` 时在新模式下优先 `bot.uploadMediaImage`，直接传 `qqbot-media://...` 则不再上传。按 SDK 实例和图片内容在内存缓存，按返回的 `ttl` 提前过期；重启后不保留。`mediaLimit` 是有效素材总数阈值（默认 90，上限 100），含用户素材；达到阈值或上传失败走原图床，不自动删除任何素材。图床可能公开图片，请确认可接受后启用。官方素材 URL 带 `ttl`，过期后历史消息里的图片可能无法显示；需要长期回看历史图片时请保持关闭并使用久存图床或临时文件服务。`force_verify_image_resource` 传入 Markdown 对象，不是上传开关。
 - `inlineButtons: true` 只把权限明确为公开的普通指令变成蓝字，管理、角色、指定用户、确认弹窗、回调按钮仍保留键盘。群及频道不会自动执行，`anchor` 仅用于单聊。使用 `type: 1` 或 `toCallback: true` 指定互动回调；单独 `callback` 保留旧指令语义。订阅互动事件后调用 `e.replyAction(code)`；可选 `ackTimeout` 在未回应时自动回执 0（毫秒，最大 2500），不会替插件执行操作。
 

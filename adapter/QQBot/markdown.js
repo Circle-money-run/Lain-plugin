@@ -3,30 +3,49 @@ import { isButton, publicCommand, sceneButtons, selectMenu } from './buttons.js'
 
 const modes = ['auto', 'raw', 'template', 'legacy']
 
-export function modeFor (config, data, event) {
-  const mode = data?.legacy || event.legacy ? 'legacy' : data?.markdownMode ?? event.markdownMode ?? config.mode ?? config.type
+const disabled = mode => mode == null || mode === false || mode === 0 || mode === '0'
+
+function explicitMode (data, event) {
+  if (data?.legacy || event?.legacy) return 'legacy'
+  return data?.markdownMode ?? event?.markdownMode
+}
+
+export function modeFor (config, data, event = {}) {
+  const explicit = explicitMode(data, event)
+  const mode = explicit ?? config?.mode ?? config?.type
   if (modes.includes(mode)) return mode
+  // 单条消息显式指定的模式（含数字 0）优先，不再自动提升
+  if (explicit != null) return undefined
   // QQ 群纯文本消息不支持 @用户，含 at 段时按原生 Markdown 发送
-  const disabled = config?.mode ?? config?.type
   const hasAt = (Array.isArray(data) ? data.flat(Infinity) : [data]).some(item => item?.type === 'at')
-  if ((disabled == null || disabled === false || disabled === 0 || disabled === '0') && hasAt && event?.group_id) return 'raw'
+  if (disabled(mode) && hasAt && event?.group_id) return 'raw'
   return undefined
+}
+
+/** 本次是否仅因“群聊含 at 且 Markdown 关闭”而自动提升为原生 Markdown。 */
+export function autoPromoted (config, data, event = {}) {
+  if (explicitMode(data, event) != null) return false
+  if (!disabled(config?.mode ?? config?.type)) return false
+  return modeFor(config, data, event) === 'raw'
 }
 
 /**
  * 旧版群媒体消息（msg_type=7）是图片在上、正文说明在下。
  * 含 at 的群消息自动提升为 Markdown 时沿用这个展示顺序，并保证图片与后续内容之间有换行分隔。
+ * 只调整图片集中在末尾的单组消息；图片与正文穿插时保持原顺序，避免打乱图文对应关系。
  */
 export function mediaFirst (items) {
   const heads = []
-  const images = []
-  const rest = []
-  for (const item of items) {
-    if (item?.type === 'reply') heads.push(item)
-    else if (item?.type === 'image') images.push(item)
-    else rest.push(item)
-  }
-  if (!images.length) return items
+  let start = 0
+  while (items[start]?.type === 'reply') heads.push(items[start++])
+  const body = items.slice(start)
+  const firstImage = body.findIndex(item => item?.type === 'image')
+  if (firstImage < 0) return items
+  const trailing = body.slice(firstImage).every(item => item?.type === 'image' ||
+    (item?.type === 'text' && !String(item.text ?? '').trim()))
+  if (!trailing) return items
+  const images = body.filter(item => item?.type === 'image')
+  const rest = body.slice(0, firstImage)
   const content = []
   for (const image of images) {
     if (content.length) content.push({ type: 'text', text: '\n' })
@@ -58,29 +77,31 @@ export function explicitMarkdown ({ data, type, ...fields }) {
   return { ...(typeof data === 'string' ? { content: data } : data), ...fields, type: 'markdown' }
 }
 
-function rejected (error) {
+function rejected (error, relaxed = false) {
   if (!error) return false
   const detail = error.detail ?? error.response?.data ?? error
-  const status = detail.status ?? error.response?.status
+  const status = Number(detail.status ?? error.response?.status)
   if (status && ![400, 403, 422].includes(status)) return false
+  // 自动提升的消息原本可以普通消息发送：平台明确拒绝时放宽回退，不依赖报错文案关键字
+  if (relaxed && status) return true
   return [40035008, 40035009, 40035010].includes(Number(detail.code)) ||
     (!!(status || Number(detail.code)) && /markdown|keyboard|custom_template_id|模板|按钮/i.test(detail.message || ''))
 }
 
 // Each fallback belongs to exactly one piece. Never replay a successful prefix.
-export async function deliver ({ Pieces, fallbacks = [], invalidations = [], invalidate, templates = [] }, send) {
+export async function deliver ({ Pieces, fallbacks = [], invalidations = [], invalidate, templates = [], relaxed = false }, send) {
   let result
   for (const [index, piece] of Pieces.entries()) {
     try {
       result = await send(piece)
     } catch (error) {
-      if (!rejected(error)) throw error
+      if (!rejected(error, relaxed)) throw error
       const code = error.detail?.code ?? error.response?.data?.code ?? error.code
       if ([40035008, 40035009, 40035010].includes(Number(code))) {
         for (const url of invalidations[index] || []) invalidate?.(url)
       }
       if (templates[index] && ![40035008, 40035009, 40035010].includes(Number(code))) {
-        result = await deliver(await templates[index](), send)
+        result = await deliver({ ...(await templates[index]()), relaxed }, send)
         continue
       }
       if (!fallbacks[index]?.length) throw error

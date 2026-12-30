@@ -1,6 +1,6 @@
-import { invalidate, isMedia, markdownImage, normalizeImageHostResult } from './media.js'
+import { hasPublicFileServer, invalidate, isMedia, isPublicImageUrl, markdownImage, normalizeImageHostResult } from './media.js'
 import { isButton, menuRows, sceneButtons, selectMenu } from './buttons.js'
-import { buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor } from './markdown.js'
+import { autoPromoted, buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
 import lodash from 'lodash'
@@ -36,6 +36,12 @@ const mediaTypes = new Set(['image', 'audio', 'video', 'file'])
 const textTypes = new Set(['text', 'at', 'face', 'link'])
 const richTypes = new Set(['markdown', 'ark', 'card'])
 const ordinaryTypes = new Set([...mediaTypes, ...textTypes, ...richTypes, 'button', 'keyboard', 'record', 'forward', 'qqbot-cmd', 'buble', 'action_button'])
+
+function canHostImage (config) {
+  if (typeof Bot?.imageToUrl === 'function' || typeof Bot?.uploadFile === 'function') return true
+  if (config?.other?.QQ) return true
+  return hasPublicFileServer(Cfg.Server)
+}
 
 function checkedPlan(plan) {
   if (!plan.Pieces.length) throw new Error('QQBot 消息为空或没有支持的消息段')
@@ -608,25 +614,31 @@ export default class adapterQQBot {
   /** raw 是 SDK 段，不是 Markdown 模式。普通段按连续区间沿用原编排。 */
   async getQQBot(data, e) {
     const markdown = e.bot.config.markdown || {}
-    const selected = modeFor(markdown, data, e)
+    let selected = modeFor(markdown, data, e)
+    const auto = autoPromoted(markdown, data, e)
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
     let pending
     const rules = () => (pending ??= this.button(e))
     let items = common.array(data).filter(item => ordinaryTypes.has(item?.type) || ['reply', 'raw'].includes(item?.type))
-    const configuredMode = markdown.mode ?? markdown.type
-    const markdownDisabled = configuredMode == null || configuredMode === false || configuredMode === 0 || configuredMode === '0'
-    if (selected === 'raw' && markdownDisabled && !items.some(item => item?.type === 'raw')) {
+    // 自动提升只适用于原普通消息：含图片时先确认有 QQ 能读取的公网图床，否则保持普通消息原路发送
+    if (auto && items.some(item => item?.type === 'image' && !isMedia(item.url || item.file)) && !canHostImage(e.bot.config)) {
+      selected = undefined
+    }
+    const promoted = auto && selected === 'raw'
+    if (promoted && !items.some(item => item?.type === 'raw')) {
       items = mediaFirst(items)
     }
     if (!items.some(item => item.type === 'raw')) {
-      return checkedPlan(await this.planOrdinary(items, e, selected, rules))
+      const plan = checkedPlan(await this.planOrdinary(items, e, selected, rules, promoted))
+      if (promoted) plan.relaxed = true
+      return plan
     }
-    const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [] }
+    const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [], relaxed: promoted }
     let ordinary = []
     const flush = async () => {
       if (!ordinary.length) return
-      const part = await this.planOrdinary(ordinary, e, selected, rules)
+      const part = await this.planOrdinary(ordinary, e, selected, rules, promoted)
       ordinary = []
       if (part.invalidate) plan.invalidate = part.invalidate
       for (const [index, piece] of part.Pieces.entries()) {
@@ -668,7 +680,7 @@ export default class adapterQQBot {
     return checkedPlan(plan)
   }
 
-  async planOrdinary(data, e, selected, rules) {
+  async planOrdinary(data, e, selected, rules, promoted = false) {
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
     const config = e.bot.config.markdown || {}
@@ -684,7 +696,7 @@ export default class adapterQQBot {
         config, mode: selected, scene, priority, rules,
         hook: Bot.QQBotMarkdown && ((content, scene) => Bot.QQBotMarkdown(e, content, scene)),
         resolve: id => this.resolveId(id, e, 'user'), format: Bot.FormatFile,
-        image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e)),
+        image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e, promoted)),
         invalidate: url => invalidate(this.sdk, url),
         other: async i => {
           if (i.type === 'record') return this.getAudio(i.file)
@@ -893,15 +905,21 @@ export default class adapterQQBot {
   }
 
   /** 处理图片 */
-  async getImage(file, e) {
+  async getImage(file, e, requirePublic = false) {
     file = await Bot.FormatFile(file)
     const type = 'image'
     let local
-    const hosted = async result => {
+    /** 只有图床结果缺有效宽高时才读取/下载一次原图取尺寸。 */
+    const localSize = async () => {
       if (!local) {
         try { local = sizeOf(await Bot.Buffer(file)) } catch { local = {} }
       }
-      return normalizeImageHostResult(result, local)
+      return local
+    }
+    const hosted = async result => {
+      const image = await normalizeImageHostResult(result, localSize)
+      if (requirePublic && !isPublicImageUrl(image.url)) throw new Error('图床返回的地址不是 QQ 能访问的公网地址')
+      return image
     }
     try {
       /** 自定义图床 */

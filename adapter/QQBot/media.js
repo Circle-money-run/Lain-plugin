@@ -13,8 +13,11 @@ function dimension (...values) {
   }
 }
 
-/** ImageBed 等实现可能返回 URL 字符串或不同形状的对象。 */
-export function normalizeImageHostResult (result, local = {}) {
+/**
+ * ImageBed 等实现可能返回 URL 字符串或不同形状的对象。
+ * local 可为对象或返回尺寸的异步函数；只有结果缺有效宽高时才会调用，避免重复读取/下载原图。
+ */
+export async function normalizeImageHostResult (result, local = {}) {
   const candidates = [result, result?.url, result?.link, result?.data,
     result?.data?.url, result?.data?.link]
   let url
@@ -28,10 +31,38 @@ export function normalizeImageHostResult (result, local = {}) {
     } catch { /* 尝试下一个候选字段 */ }
   }
   if (!url) throw new Error('图片图床未返回有效的 HTTP/HTTPS URL')
-  const width = dimension(result?.width, result?.data?.width, local.width)
-  const height = dimension(result?.height, result?.data?.height, local.height)
+  let width = dimension(result?.width, result?.data?.width)
+  let height = dimension(result?.height, result?.data?.height)
+  if (!width || !height) {
+    const fallback = typeof local === 'function' ? await local() : local
+    width ||= dimension(fallback?.width)
+    height ||= dimension(fallback?.height)
+  }
   if (!width || !height) throw new Error('图片图床返回的尺寸无效，且无法取得本地图片尺寸')
   return { url, width, height }
+}
+
+function publicHost (hostname) {
+  const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
+  return !!host && !['0.0.0.0', '::', '::1', 'localhost'].includes(host) && !host.startsWith('127.')
+}
+
+/** URL 是否是 QQ 能访问的 http(s) 公网地址（排除 0.0.0.0、回环和无效写法）。 */
+export function isPublicImageUrl (value) {
+  try {
+    const url = new URL(String(value))
+    return ['http:', 'https:'].includes(url.protocol) && publicHost(url.hostname)
+  } catch {
+    return false
+  }
+}
+
+/** baseUrl 或 baseIP 是否提供 QQ 能访问的公网地址。 */
+export function hasPublicFileServer (server = {}) {
+  const baseUrl = String(server.baseUrl || '').trim()
+  const baseIP = String(server.baseIP || '').trim()
+  if (!baseUrl && !baseIP) return false
+  return isPublicImageUrl(baseUrl || `http://${baseIP}`)
 }
 
 export function invalidate (sdk, id) {
@@ -86,7 +117,7 @@ export async function markdownImage (bot, file, segment, host) {
   if (config.media === true) {
     try {
       const image = await officialImage(bot, Buffer.from(await Bot.Buffer(file)), config.mediaLimit)
-      bot.sdk?.logger?.mark?.(`使用官方素材发送图片：${image.file}`)
+      bot.sdk?.logger?.debug?.(`使用官方素材发送图片：${image.file}`)
       return image
     } catch (error) {
       bot.sdk.logger.warn(`官方素材不可用，改用图床: ${error.detail?.code || error.name}`)
