@@ -29,9 +29,18 @@ export function autoPromoted (config, data, event = {}) {
   return modeFor(config, data, event) === 'raw'
 }
 
+/** 单条消息显式指定的 0–4 数字模式；未指定或为字符串模式时返回 undefined。 */
+export function numericModeFor (data, event = {}) {
+  const explicit = explicitMode(data, event)
+  if (typeof explicit !== 'number' && typeof explicit !== 'string') return undefined
+  if (typeof explicit === 'string' && !explicit.trim()) return undefined
+  const mode = Number(explicit)
+  return Number.isInteger(mode) && mode >= 0 && mode <= 4 ? mode : undefined
+}
+
 /**
  * 旧版群媒体消息（msg_type=7）是图片在上、正文说明在下。
- * 含 at 的群消息自动提升为 Markdown 时沿用这个展示顺序，并保证图片与后续内容之间有换行分隔。
+ * 含 at 的群消息自动提升为 Markdown 时沿用这个展示顺序；排版换行由 buildMarkdown 在图片成功转成 Markdown 后插入。
  * 只调整图片集中在末尾的单组消息；图片与正文穿插时保持原顺序，避免打乱图文对应关系。
  */
 export function mediaFirst (items) {
@@ -46,18 +55,7 @@ export function mediaFirst (items) {
   if (!trailing) return items
   const images = body.filter(item => item?.type === 'image')
   const rest = body.slice(0, firstImage)
-  const content = []
-  for (const image of images) {
-    if (content.length) content.push({ type: 'text', text: '\n' })
-    content.push(image)
-  }
-  if (rest.length) {
-    const first = rest[0]
-    if (!(first?.type === 'text' && /^\s*\n/.test(String(first.text || '')))) {
-      content.push({ type: 'text', text: '\n\n' })
-    }
-  }
-  return [...heads, ...content, ...rest]
+  return [...heads, ...images, ...rest]
 }
 
 const encode = value => encodeURIComponent(String(value)).replace(/['()*!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
@@ -111,23 +109,32 @@ export async function deliver ({ Pieces, fallbacks = [], invalidations = [], inv
   return result
 }
 
+function trimWhitespace (segments) {
+  let start = 0
+  let end = segments.length
+  while (start < end && segments[start].type === 'text' && !String(segments[start].text ?? '').trim()) start++
+  while (end > start && segments[end - 1].type === 'text' && !String(segments[end - 1].text ?? '').trim()) end--
+  return segments.slice(start, end)
+}
+
 function plain (items) {
   if (items.some(i => isMedia(i.file))) return []
   const parts = []
   let text = []
   for (const item of items) {
     if (item.type === 'image') {
-      parts.push([...text, { type: 'image', file: item.file }])
+      parts.push([...trimWhitespace(text), { type: 'image', file: item.file }])
       text = []
     } else text.push(item)
   }
-  if (text.length) parts.push(text)
+  const tail = trimWhitespace(text)
+  if (tail.length) parts.push(tail)
   return parts
 }
 
-export async function buildMarkdown (data, { mode, scene, config, resolve, format, image, other, priority, rules, hook, invalidate }) {
+export async function buildMarkdown (data, { mode, scene, config, resolve, format, image, other, priority, rules, hook, invalidate, mediaLayout = false }) {
   const Pieces = [], fallbacks = [], invalidations = [], templates = []
-  let reply, content = '', originals = [], buttons = [], manual
+  let reply, content = '', originals = [], buttons = [], manual, markdownImages = 0
   const push = (piece, fallback) => {
     const md = piece[0]
     if (md.type === 'markdown' && config.force_verify_image_resource === true) md.force_verify_image_resource ??= true
@@ -146,6 +153,10 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
         for (const button of [row.buttons].flat()) {
           if (!publicCommand(button)) { keep.push(button); continue }
           const { action, render_data } = button
+          if (mediaLayout && markdownImages) {
+            content += '\n\n'
+            markdownImages = 0
+          }
           content += command(render_data.label, action.data, action.enter, action.reply, scene)
           originals.push({ type: 'text', text: render_data.label })
         }
@@ -183,6 +194,7 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
     originals = []
     buttons = []
     manual = undefined
+    markdownImages = 0
   }
   let pending
   const resolveRules = () => (pending ??= Promise.resolve(rules?.()))
@@ -218,19 +230,35 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
       }
       const description = pic.width && pic.height ? `text #${pic.width}px #${pic.height}px` : 'text'
       const url = pic.file.replace(/[\s()<>]/g, encode)
-      if (!template) content += `![${description}](${url})`
+      if (!template) {
+        if (mediaLayout && markdownImages) content += '\n'
+        content += `![${description}](${url})`
+        markdownImages++
+      }
       originals.push({ type: 'image', file, url, description, width: pic.width, height: pic.height })
     } else if (i.type === 'at') {
       const target = i.qq || i.id || i.user_id
       if (!target) continue
       const user_id = target === 'all' ? 'all' : await resolve(target)
+      if (mediaLayout && markdownImages) {
+        content += '\n\n'
+        markdownImages = 0
+      }
       content += at(user_id, scene)
       originals.push({ type: 'at', user_id })
     } else if (i.type === 'text' || i.type === 'forward') {
       const text = String(i.text ?? '').replaceAll('@everyone', 'everyone')
+      if (mediaLayout && markdownImages) {
+        if (!/^\s*\n/.test(text)) content += '\n\n'
+        markdownImages = 0
+      }
       content += text
       if (text) originals.push({ type: 'text', text })
     } else if (i.type === 'qqbot-cmd') {
+      if (mediaLayout && markdownImages) {
+        content += '\n\n'
+        markdownImages = 0
+      }
       content += command(i.label, i.input, i.enter, i.reply, scene)
       originals.push({ type: 'text', text: String(i.label) })
     } else {

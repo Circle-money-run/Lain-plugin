@@ -1,6 +1,6 @@
 import { hasPublicFileServer, invalidate, isMedia, isPublicImageUrl, markdownImage, normalizeImageHostResult } from './media.js'
 import { isButton, menuRows, sceneButtons, selectMenu } from './buttons.js'
-import { autoPromoted, buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor } from './markdown.js'
+import { autoPromoted, buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor, numericModeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
 import lodash from 'lodash'
@@ -38,9 +38,26 @@ const richTypes = new Set(['markdown', 'ark', 'card'])
 const ordinaryTypes = new Set([...mediaTypes, ...textTypes, ...richTypes, 'button', 'keyboard', 'record', 'forward', 'qqbot-cmd', 'buble', 'action_button'])
 
 function canHostImage (config) {
+  if (config?.markdown?.media === true) return true
   if (typeof Bot?.imageToUrl === 'function' || typeof Bot?.uploadFile === 'function') return true
   if (config?.other?.QQ) return true
   return hasPublicFileServer(Cfg.Server)
+}
+
+/** 自动提升的消息保留旧版普通消息的 URL 白名单与二维码处理。 */
+async function expandTextUrls (data) {
+  if (typeof Bot?.HandleURL !== 'function') return data
+  const expanded = []
+  for (const item of data) {
+    const text = item?.type === 'text' || item?.type === 'forward' ? String(item.text ?? '') : ''
+    if (!text.trim()) {
+      expanded.push(item)
+      continue
+    }
+    const parts = await Bot.HandleURL(text)
+    expanded.push(...(Array.isArray(parts) ? parts : [parts]))
+  }
+  return expanded
 }
 
 function checkedPlan(plan) {
@@ -616,6 +633,7 @@ export default class adapterQQBot {
     const markdown = e.bot.config.markdown || {}
     let selected = modeFor(markdown, data, e)
     const auto = autoPromoted(markdown, data, e)
+    const singleMode = numericModeFor(data, e)
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
     let pending
@@ -626,11 +644,12 @@ export default class adapterQQBot {
       selected = undefined
     }
     const promoted = auto && selected === 'raw'
-    if (promoted && !items.some(item => item?.type === 'raw')) {
+    const mediaLayout = promoted && !items.some(item => item?.type === 'raw')
+    if (mediaLayout) {
       items = mediaFirst(items)
     }
     if (!items.some(item => item.type === 'raw')) {
-      const plan = checkedPlan(await this.planOrdinary(items, e, selected, rules, promoted))
+      const plan = checkedPlan(await this.planOrdinary(items, e, selected, rules, { promoted, singleMode, mediaLayout }))
       if (promoted) plan.relaxed = true
       return plan
     }
@@ -638,7 +657,7 @@ export default class adapterQQBot {
     let ordinary = []
     const flush = async () => {
       if (!ordinary.length) return
-      const part = await this.planOrdinary(ordinary, e, selected, rules, promoted)
+      const part = await this.planOrdinary(ordinary, e, selected, rules, { promoted, singleMode, mediaLayout })
       ordinary = []
       if (part.invalidate) plan.invalidate = part.invalidate
       for (const [index, piece] of part.Pieces.entries()) {
@@ -680,7 +699,7 @@ export default class adapterQQBot {
     return checkedPlan(plan)
   }
 
-  async planOrdinary(data, e, selected, rules, promoted = false) {
+  async planOrdinary(data, e, selected, rules, { promoted = false, singleMode, mediaLayout = false } = {}) {
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
     const config = e.bot.config.markdown || {}
@@ -690,10 +709,11 @@ export default class adapterQQBot {
     }
     if (!selected && data.some(i => i.type === 'qqbot-cmd')) selected = 'raw'
     if (selected && selected !== 'legacy') {
+      if (promoted) data = await expandTextUrls(data)
       if (data.some(i => i.type === 'text')) common.MsgTotal(this.id, 'QQBot').catch(() => {})
       if (data.some(i => i.type === 'image')) common.MsgTotal(this.id, 'QQBot', 'image').catch(() => {})
       return buildMarkdown(data, {
-        config, mode: selected, scene, priority, rules,
+        config, mode: selected, scene, priority, rules, mediaLayout,
         hook: Bot.QQBotMarkdown && ((content, scene) => Bot.QQBotMarkdown(e, content, scene)),
         resolve: id => this.resolveId(id, e, 'user'), format: Bot.FormatFile,
         image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e, promoted)),
@@ -717,7 +737,7 @@ export default class adapterQQBot {
       text.push(str)
       content.push(str)
     }
-    const mode = selected === 'legacy' ? 0 : Number(config.type) || 0
+    const mode = selected === 'legacy' ? 0 : singleMode ?? (Number(config.type) || 0)
     const useLinkButtons = [1, 4].includes(mode) && !['off', 'customOnly'].includes(priority) && !data.some(i => i.type === 'keyboard')
     const links = []
     const addImage = async (file) => {

@@ -42,9 +42,76 @@ export async function normalizeImageHostResult (result, local = {}) {
   return { url, width, height }
 }
 
+function ipv4Blocked ([a, b, c]) {
+  return a === 0 || a === 10 || a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224
+}
+
+function ipv6Groups (value) {
+  let host = value.split('%')[0]
+  let tail
+  if (host.includes('.')) {
+    const cut = host.lastIndexOf(':')
+    if (cut < 0) return null
+    const parts = host.slice(cut + 1).split('.').map(Number)
+    if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return null
+    tail = parts
+    host = `${host.slice(0, cut + 1)}0:0`
+  }
+  const halves = host.split('::')
+  if (halves.length > 2) return null
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  let groups
+  if (halves.length === 2) {
+    const missing = 8 - left.length - right.length
+    if (missing < 1) return null
+    groups = [...left, ...Array(missing).fill('0'), ...right]
+  } else {
+    if (left.length !== 8) return null
+    groups = left
+  }
+  const nums = groups.map(group => /^[0-9a-f]{1,4}$/i.test(group) ? parseInt(group, 16) : NaN)
+  if (nums.some(n => Number.isNaN(n))) return null
+  return { nums, tail }
+}
+
+function publicIPv6 (host) {
+  const parsed = ipv6Groups(host)
+  if (!parsed) return false
+  const { nums, tail } = parsed
+  if (!tail && nums.every(n => n === 0)) return false
+  if (!tail && nums.slice(0, 7).every(n => n === 0) && nums[7] === 1) return false
+  const first = nums[0]
+  if ((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 || (first & 0xff00) === 0xff00) return false
+  if (first === 0x2001 && nums[1] === 0x0db8) return false
+  const v4 = tail || [nums[6] >> 8, nums[6] & 0xff, nums[7] >> 8, nums[7] & 0xff]
+  if (nums.slice(0, 5).every(n => n === 0) && nums[5] === 0xffff && ipv4Blocked(v4)) return false
+  if (!tail && nums.slice(0, 6).every(n => n === 0) && ipv4Blocked(v4)) return false
+  return true
+}
+
 function publicHost (hostname) {
   const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
-  return !!host && !['0.0.0.0', '::', '::1', 'localhost'].includes(host) && !host.startsWith('127.')
+  if (!host) return false
+  const name = host.replace(/\.$/, '')
+  if (name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.local')) return false
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (v4) {
+    const parts = v4.slice(1).map(Number)
+    return parts.every(n => n <= 255) && !ipv4Blocked(parts)
+  }
+  return host.includes(':') ? publicIPv6(host) : true
 }
 
 /** URL 是否是 QQ 能访问的 http(s) 公网地址（排除 0.0.0.0、回环和无效写法）。 */
