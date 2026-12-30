@@ -555,6 +555,7 @@ export default class adapterQQBot {
     const event = makeEvent(data, this.id)
     const request = scene === 'group' && (data.sub_type === 'request' || Boolean(data.join_request_id))
     const isPoke = !request && data.sub_type === 'poke'
+    if (isPoke && (data.author?.bot || data.author?.is_you)) return
     event.post_type = request ? 'request' : 'notice'
     event.notice_type = scene
     event.time = noticeTime(data)
@@ -588,6 +589,7 @@ export default class adapterQQBot {
       const groupId = data.group_id || data.group_openid
       if (!groupId) return
       event.group_id = this.localId(groupId)
+      event.group_name = event.group_id
       if (data.sub_type === 'role_change') this.updateGroupRole(groupId, data)
       else if (data.sub_type === 'del') this.groupRoles.delete(this.openId(groupId))
       else if (request || data.sub_type === 'add') await this.ensureGroupRole(groupId)
