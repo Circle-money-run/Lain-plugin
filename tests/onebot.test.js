@@ -299,6 +299,31 @@ test('延迟的群成员快照不覆盖新通知，重连后同账号旧任务�
   await next.disconnect()
 })
 
+test('默认 OneBot 账号切换后，最后断线时恢复喵崽原有属性和方法', async t => {
+  const original = Object.getOwnPropertyDescriptor(Bot, 'uin')
+  const nickname = { value: '喵崽', writable: true, configurable: true, enumerable: false }
+  Object.defineProperty(Bot, 'nickname', nickname)
+  Bot.sendApi = noop
+  t.after(() => {
+    Object.defineProperty(Bot, 'uin', original)
+    delete Bot.nickname
+    delete Bot.sendApi
+    delete Bot.makeForwardMsg
+  })
+  const first = await connect(t, 11)
+  const second = await connect(t, 22)
+  assert.equal(Bot.sendApi, first.bot.sendApi)
+  await first.disconnect()
+  assert.equal(Bot.uin, 22)
+  assert.equal(Bot.nickname, second.bot.nickname)
+  assert.equal(Bot.sendApi, second.bot.sendApi)
+  await second.disconnect()
+  assert.deepEqual(Object.getOwnPropertyDescriptor(Bot, 'uin'), original)
+  assert.deepEqual(Object.getOwnPropertyDescriptor(Bot, 'nickname'), nickname)
+  assert.equal(Bot.sendApi, noop)
+  assert.equal(Object.hasOwn(Bot, 'makeForwardMsg'), false)
+})
+
 test('主框架已登录的账号和全局方法保留', async t => {
   const main = { uin: 55, adapter: 'ICQQ' }
   const previous = Bot.uin

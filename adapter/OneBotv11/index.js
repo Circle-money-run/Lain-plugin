@@ -66,18 +66,23 @@ class OneBotv11 {
       this.account[type].clear()
     }
     delete Bot[this.id]
-    if (Bot.uin === this.id) {
+    if (Bot.uin === this.id && this.previousDefault) {
       const next = sessions.values().next().value
-      if (next) next.setDefault()
+      if (next) next.setDefault(this.previousDefault)
       else {
-        // 删除 Lain 代理上的属性后，回到喵崽原来的默认账号。
-        for (const key of ['uin', 'nickname', 'sendApi', 'makeForwardMsg']) delete Bot[key]
+        for (const [key, descriptor] of this.previousDefault) {
+          if (descriptor) Object.defineProperty(Bot, key, descriptor)
+          else delete Bot[key]
+        }
       }
     }
     common.warn(this.id, 'OneBot 连接已断开')
   }
 
-  setDefault () {
+  setDefault (previousDefault) {
+    // Lain 直接代理喵崽实例，首次接管时保存原属性，账号切换时沿用这份记录。
+    this.previousDefault = previousDefault ?? ['uin', 'nickname', 'sendApi', 'makeForwardMsg']
+      .map(key => [key, Object.getOwnPropertyDescriptor(Bot, key)])
     Bot.uin = this.id
     Bot.sendApi = this.account.sendApi
     Bot.makeForwardMsg = this.account.makeForwardMsg
