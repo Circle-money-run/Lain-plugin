@@ -13,7 +13,7 @@ default:
     path: /qqbot/webhook                  # Webhook 回调路径
     newapi: true                          # 默认使用新版 OpenAPI 域名 api.bot.qq.com
     intents: []                           # WebSocket 额外订阅，Webhook 事件在平台勾选
-    maxRetry: 10                          # 重连次数
+    maxRetry: 10                          # WebSocket 重连次数，0 不限次数
     # smallbtn: true                      # 账号覆盖，false 强制关闭，删除后跟随全局
     button:
       priority: custom                    # custom/native/merge/customOnly/nativeOnly/off
@@ -34,7 +34,7 @@ default:
       Prefix: true                        # QQ频道、QQ群Bot前缀转换 [/] => [#]   true-开启  false-关闭
       inputNotify: true                   # QQBot 单聊收到消息时自动发送“正在输入”状态（true 默认 30 秒，也可填 1-60 秒，false/0 关闭）
       QQ:                                 # 可选的 QQ 图床账号，会尝试发送图片，建议留空
-      Tips: false                         # QQ群Bot => 进入新群后，发送防倒卖提示  true-开启  false-关闭
+      Tips: false                         # 首次收到群消息时发送防倒卖提示，true 使用内置文案，false 关闭，也可填自定义文字
       Tips-GroupId:                       # QQ群Bot => 防倒卖提示中的QQ群号
 
 # 在此键下按 AppID 分别添加账号，键名与 appid 一致。不要重复写 token。

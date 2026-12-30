@@ -10,6 +10,7 @@ import Yaml from 'yaml'
 import MiaoCfg from '../../../../lib/config/config.js'
 import sizeOf from 'image-size'
 import { cacheContact, listen, makeEvent, noticeTime, sdkApi } from './events.js'
+import { groupTipMessage, groupTipSettings } from './tips.js'
 import { readDAU, recordDAU } from '../../model/dau.js'
 import common from '../../lib/common/common.js'
 import Cfg from '../../lib/config/config.js'
@@ -93,6 +94,7 @@ export default class adapterQQBot {
     this.sdk = sdk
     this.config = sdk.config
     this.groupRoles = new Map()
+    this.pendingTips = new Set()
   }
 
   async StartBot({ id, avatar, username }) {
@@ -419,7 +421,8 @@ export default class adapterQQBot {
       e.member = this.member(e.group_id, e.user_id, e.sender)
       e.recall = () => e.group.recallMsg(e.message_id)
       await Promise.all([this.cacheContact('gl', e.group_id), this.ensureGroupRole(e.group_id)])
-      if (Bot.lain.cfg?.QQBotTips) await this.QQBotTips(data, e.group_id)
+      const tip = groupTipSettings(this.config.other)
+      if (tip.setting) await this.QQBotTips(data, e.group_id, tip).catch(() => lain.warn(this.id, '防倒卖提示发送失败'))
     } else {
       e.friend = this.pickFriend(e.user_id)
       e.recall = () => e.friend.recallMsg(e.message_id)
@@ -510,20 +513,17 @@ export default class adapterQQBot {
     return logMessage.join('')
   }
 
-  /** 小兔崽子 */
-  async QQBotTips(data, groupId) {
-    /** 首次进群后，推送防司马崽声明~ */
-    if (!await redis.get(`lain:QQBot:tips:${groupId}`)) {
-      const msg = []
-      const name = `「${Bot[this.id].nickname}」`
-      msg.push('温馨提示：')
-      msg.push(`感谢使用${name}，本Bot完全开源免费~\n`)
-      msg.push('请各位尊重Yunzai本体及其插件开发者们的努力~')
-      msg.push('如果本Bot是付费入群,请立刻退款举报！！！\n')
-      msg.push('来自：Lain-plugin防倒卖崽提示，本提示仅在首次入群后触发~')
-      if (Bot.lain.cfg.QQBotGroupId) msg.push(`\n如有疑问，请添加${name}官方群: ${Bot.lain.cfg.QQBotGroupId}~`)
-      await this.sdk.sendGroupMessage(data.group_id, msg.join('\n'), { id: data.message_id })
-      redis.set(`lain:QQBot:tips:${groupId}`, JSON.stringify({ group_id: groupId }))
+  async QQBotTips (data, groupId, { setting, groupNumber }) {
+    if (this.pendingTips.has(groupId)) return
+    this.pendingTips.add(groupId)
+    try {
+      const key = `lain:QQBot:tips:${groupId}`
+      if (await redis.get(key)) return
+      const message = groupTipMessage(setting, Bot[this.id].nickname, groupNumber)
+      await this.sdk.sendGroupMessage(data.group_id, message, { id: data.message_id || data.id })
+      await redis.set(key, JSON.stringify({ group_id: groupId }))
+    } finally {
+      this.pendingTips.delete(groupId)
     }
   }
 

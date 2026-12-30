@@ -2,7 +2,7 @@
 
 在 Miao-Yunzai 中接入 QQ 官方机器人。只需要群聊和单聊时，先用 `model: 2` 测试文字消息。平台允许 WebSocket 时，插件可以直接连接 QQ，无需为接收事件开放入站端口。需要平台按地址推送事件时，使用 [Webhook](#webhook)。
 
-[首次接入](#首次接入) · [配置项](#配置项) · [管理命令](#管理命令) · [媒体](#媒体) · [Markdown 与按钮](#markdown-与按钮) · [开发接口](#开发接口) · [排查问题](#排查问题)
+[首次接入](#首次接入) · [锅巴配置](#锅巴配置) · [配置项](#配置项) · [管理命令](#管理命令) · [媒体](#媒体) · [Markdown 与按钮](#markdown-与按钮) · [开发接口](#开发接口) · [排查问题](#排查问题)
 
 ## 首次接入
 
@@ -55,6 +55,16 @@ token:
 2. 查看控制台是否出现 `QQBot [AppID] 启动失败` 或鉴权错误。主人可执行 `#QQBot账号` 检查已加载的账号与模式。账号列表显示的是配置，收发测试才能确认连接正常。
 3. 在机器人可用的测试群里 @机器人 并发送一条已安装的文字指令，或在单聊里发送同一指令。默认 `/` 会转为 `#`。可以用 `/帮助` 测试，若帮助插件返回图片，请另看[媒体](#媒体)。
 
+## 锅巴配置
+
+安装 Guoba-Plugin 后，打开 **插件配置 → Lain-plugin（铃音插件）→ QQBot → 按账号配置**，点击要修改的 AppID。列表为空时，请先按[首次接入](#首次接入)在本机添加账号。面板只编辑已有账号，不能增删账号、修改 AppID 或查看和修改密钥。
+
+1. 在「连接与订阅」中选择接入场景和连接方式。只用群聊和单聊时选「仅群聊和单聊」。使用 WebSocket 时可按权限多选额外事件，清空后恢复场景自带的订阅。使用 [Webhook](#webhook) 时填写本地端口和路径，并在 QQ 开放平台设置回调和订阅。
+2. 在「按钮与 Markdown」中设置小按钮、按钮优先级、Markdown 模式及模板参数。在「消息与群提示」中设置前缀转换、单聊输入时长、QQ 图床和防倒卖提示。QQ 图床可能向随机群发送图片，建议留空。
+3. 确认账号设置并点击「保存」。消息设置会自动生效。修改连接与订阅后，等控制台提示 `[修改配置文件][config][token]` 再发送 `#Lain强制重连QQBot` 或重启云崽。强制重连会重建全部 QQBot 客户端。
+
+单聊输入状态填 `0` 关闭，填 `1–60` 设置秒数。防倒卖提示填「开启」使用内置文案，也可直接填自定义内容，填「关闭」停用。未设置过提示的账号沿用旧版全局设置。每个账号在同一个群只提示一次，修改文案不会重发。QQ 图床账号或提示中的群号填 `0` 可清除，留空保留原值。
+
 ## Webhook
 
 如果开放平台要求 HTTPS 回调，或已有可用的反向代理，在账号块中将 `mode` 改为 `webhook`，加上同级的 `port` 和 `path`。下面是一个独立的群聊及单聊示例。同一 AppID 只保留一份配置。
@@ -91,12 +101,12 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 | `allMsg` | 频道 WebSocket 订阅选择。公域用 `false`，已获私域权限时才用 `true`。该项不能开启普通 QQ 群的全量消息 |
 | `intents` | WebSocket 的额外事件列表。空数组保留按 `model` 自动选择的事件。按权限追加 `INTERACTION`、`MESSAGE_AUDIT`、`OPEN_FORUMS_EVENTS` 或 `FORUMS_EVENTS` 等。Webhook 事件在平台勾选 |
 | `newapi` | 默认 `true`，正式环境下使用 `api.bot.qq.com`。显式设为 `false` 可沿用 SDK 原域名。修改后需重新连接账号 |
-| `maxRetry` | SDK 的重连次数，默认 `10` |
+| `maxRetry` | WebSocket 的重连次数，默认 `10`，`0` 表示不限次数 |
 | `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
 | `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
 | `other.inputNotify` | 默认 `true`，单聊收到消息时自动发送 30 秒“正在输入”状态（回复后自动结束）；可填 `1–60` 自定义秒数，或设为 `false` / `0` 关闭 |
 | `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
-| `other.Tips`、`other.Tips-GroupId` | 进入新群后的防倒卖提示开关/内容及展示群号，默认关闭 |
+| `other.Tips`、`other.Tips-GroupId` | 首次收到群消息时发送的防倒卖提示及展示群号。`false` 关闭（默认），`true` 使用内置提示，字符串指定自定义文案 |
 | `button.priority` | 群聊和单聊的[按钮优先级](#按钮优先级)，默认 `custom` |
 | `markdown.mode` | `auto`、`raw`、`template` 或 `legacy`，优先于 `markdown.type` |
 | `markdown.type` | 旧数字模式，默认 `0`，先确认普通消息可用，再配置模板 |
@@ -215,7 +225,7 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 | --- | --- |
 | `smallbtn`、`button.priority`、`markdown.*`、`other.*`（含前缀、防倒卖、`inputNotify`） | **热更新**，立即生效 |
 | 新增账号 | `#Lain重连QQBot` 或重启云崽 |
-| 修改 `secret`、`model`、`mode`、`port`、`path`、`sandbox`、`allMsg`、`newapi`、`intents` | `#Lain强制重连QQBot` 或重启云崽 |
+| 修改 `secret`、`model`、`mode`、`port`、`path`、`sandbox`、`allMsg`、`newapi`、`intents`、`maxRetry` | `#Lain强制重连QQBot` 或重启云崽 |
 | 删除账号、修改 `Config-Server.yaml` 监听地址/端口/HTTPS | **重启云崽** |
 
 ## 媒体
