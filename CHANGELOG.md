@@ -1,3 +1,29 @@
+## [1.9.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.8.4...v1.9.0) (2026-12-30)
+
+
+### Features
+
+* **dau:** 重构 QQBot 日活统计，新增简报、分时图表和交互按钮 ([2039e07](https://github.com/Circle-money-run/Lain-plugin/commit/2039e079bc830a7dac0fa0d05a1bbc6ad79a3bde))
+* **qqbot:** 优化 DAU 简报和分类帮助排版 ([900ade1](https://github.com/Circle-money-run/Lain-plugin/commit/900ade10d2ec26e4c3676254cd5a1571a358e750))
+* **qqbot:** 支持在锅巴删除账号并防止过期表单误删 ([991b65e](https://github.com/Circle-money-run/Lain-plugin/commit/991b65eee2ec3d93a215b0f1804ed552d5a36cf6))
+* **qqbot:** 支持在锅巴按账号配置连接、事件订阅和消息选项 ([ef9f335](https://github.com/Circle-money-run/Lain-plugin/commit/ef9f335911484ca425a7c60521614ab67d4c809b))
+* **qqbot:** 新增 QQBot 扫码登录接入 ([248fafa](https://github.com/Circle-money-run/Lain-plugin/commit/248fafa18928cc09c0b1698ff1e8318350647e9e))
+
+
+### Bug Fixes
+
+* **onebot:** 最后一个账号断线后恢复喵崽原有属性和方法 ([b1d6d10](https://github.com/Circle-money-run/Lain-plugin/commit/b1d6d10c7305b43a953993f5477efb1b03625c81))
+* **qqbot:** 隐藏锅巴账号列表的版本号字段 ([a692624](https://github.com/Circle-money-run/Lain-plugin/commit/a692624bafea30e1281b57b345b8500589fbf489))
+
+## [1.8.4](https://github.com/Circle-money-run/Lain-plugin/compare/v1.8.3...v1.8.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **bot:** 直接代理原 Bot 实例以兼容提前缓存 global.Bot 的插件 ([818b52e](https://github.com/Circle-money-run/Lain-plugin/commit/818b52e054b059b39fc4934c7e1430fbdd8dc191))
+* **dau:** 修复 0 天平均 DAU 显示 NaN、跨零点归档与 DAUpro 无响应问题 ([906af75](https://github.com/Circle-money-run/Lain-plugin/commit/906af755f25f7818488f17eadf3a8e7262fdd870))
+* **qqguild:** 修复频道与私信发图 multipart/form-data 报 40034045 的问题 ([fea258a](https://github.com/Circle-money-run/Lain-plugin/commit/fea258a5e7f70cc5de170b32058344d3363898af))
+
 ## [1.8.3](https://github.com/Circle-money-run/Lain-plugin/releases/tag/v1.8.3) (2026-12-29)
 
 ### 新适配器与架构精简
@@ -31,32 +57,6 @@
 - 锅巴配置面板全面支持分平台子表单（QQBot、KOOK、Discord、Telegram、ICQQ 与 HTTP/WS 服务）及安全增量保存，不回显也不覆盖本机令牌、密钥与证书路径。
 - 补齐 `config/config/*.yaml`、`Account.yaml`、`ICQQ.yaml` 文件热监听与脱敏变更日志；修复标准输入（`stdin`）在指令分发前记录每行输入日志。
 - 重写 [README.md](./README.md)、[配置总览](./docs/Configuration.md) 及各适配器文档；升级 `release-please` 至 v4 并新增 `v*` 标签自动生成 GitHub Release 工作流。
-
-## [1.9.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.8.4...v1.9.0) (2026-12-30)
-
-
-### Features
-
-* **dau:** 重构 QQBot 日活统计，新增简报、分时图表和交互按钮 ([2039e07](https://github.com/Circle-money-run/Lain-plugin/commit/2039e079bc830a7dac0fa0d05a1bbc6ad79a3bde))
-* **qqbot:** 优化 DAU 简报和分类帮助排版 ([900ade1](https://github.com/Circle-money-run/Lain-plugin/commit/900ade10d2ec26e4c3676254cd5a1571a358e750))
-* **qqbot:** 支持在锅巴删除账号并防止过期表单误删 ([991b65e](https://github.com/Circle-money-run/Lain-plugin/commit/991b65eee2ec3d93a215b0f1804ed552d5a36cf6))
-* **qqbot:** 支持在锅巴按账号配置连接、事件订阅和消息选项 ([ef9f335](https://github.com/Circle-money-run/Lain-plugin/commit/ef9f335911484ca425a7c60521614ab67d4c809b))
-* **qqbot:** 新增实验性 QQBot 扫码登录接入 ([248fafa](https://github.com/Circle-money-run/Lain-plugin/commit/248fafa18928cc09c0b1698ff1e8318350647e9e))
-
-
-### Bug Fixes
-
-* **onebot:** 最后一个账号断线后恢复喵崽原有属性和方法 ([b1d6d10](https://github.com/Circle-money-run/Lain-plugin/commit/b1d6d10c7305b43a953993f5477efb1b03625c81))
-* **qqbot:** 隐藏锅巴账号列表的版本号字段 ([a692624](https://github.com/Circle-money-run/Lain-plugin/commit/a692624bafea30e1281b57b345b8500589fbf489))
-
-## [1.8.4](https://github.com/Circle-money-run/Lain-plugin/compare/v1.8.3...v1.8.4) (2026-12-29)
-
-
-### Bug Fixes
-
-* **bot:** 直接代理原 Bot 实例以兼容提前缓存 global.Bot 的插件 ([818b52e](https://github.com/Circle-money-run/Lain-plugin/commit/818b52e054b059b39fc4934c7e1430fbdd8dc191))
-* **dau:** 修复 0 天平均 DAU 显示 NaN、跨零点归档与 DAUpro 无响应问题 ([906af75](https://github.com/Circle-money-run/Lain-plugin/commit/906af755f25f7818488f17eadf3a8e7262fdd870))
-* **qqguild:** 修复频道与私信发图 multipart/form-data 报 40034045 的问题 ([fea258a](https://github.com/Circle-money-run/Lain-plugin/commit/fea258a5e7f70cc5de170b32058344d3363898af))
 
 ## [1.8.0](https://github.com/Circle-money-run/Lain-plugin/releases/tag/v1.8.0) (2026-12-29)
 
