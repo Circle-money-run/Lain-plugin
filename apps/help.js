@@ -1,7 +1,16 @@
 import _ from 'lodash'
 import Render from '../model/render.js'
 import Version from '../model/version.js'
-import { helpCfg, helpList, style, pages, category, categoryRule } from '../model/help.js'
+import { helpCfg, helpList, style, mainGuide, categoryGuide, category, categoryRule } from '../model/help.js'
+import { modeFor } from '../adapter/QQBot/markdown.js'
+
+function nativeHelp(e) {
+  return e.adapter === 'QQBot' && ['auto', 'raw'].includes(modeFor(e.bot?.config?.markdown || {}, null, e))
+}
+
+function replyMarkdown(e, content, fallbackText) {
+  return e.reply({ type: 'markdown', markdownMode: 'raw', content, fallbackText })
+}
 
 export class help extends plugin {
   constructor() {
@@ -44,11 +53,12 @@ export class help extends plugin {
   async categoryHelp(e) {
     const key = category(e.msg)
     if (!e.isMaster || !key) return false
-    return e.reply([`${key}菜单`, ...pages[key], '返回 #Lain帮助'].join('\n'))
+    const page = categoryGuide(key)
+    return nativeHelp(e) ? replyMarkdown(e, page.markdown, page.text) : e.reply(page.text)
   }
 
   async help(e) {
-    let helpGroup = []
+    const helpGroup = []
     _.forEach(helpList, (group) => {
       if (group.auth === 'master' && !e.isMaster) return
       _.forEach(group.list, (help) => {
@@ -65,15 +75,19 @@ export class help extends plugin {
       helpGroup.push(group)
     })
 
-    let themeData = await this.getThemeData(helpCfg, helpCfg)
-    e.reply(
-      await Render.render('help/index', {
+    let image
+    try {
+      const themeData = await this.getThemeData(helpCfg, helpCfg)
+      image = await Render.render('help/index', {
         helpCfg,
         helpGroup,
         ...themeData,
         element: 'default'
       }, { e, scale: 1.6 })
-    )
+    } catch {
+      console.warn('[Lain] 帮助图片渲染失败')
+    }
+    return e.reply(image || mainGuide(e.isMaster))
   }
 
   async getThemeData(diyStyle, sysStyle) {

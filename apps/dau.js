@@ -3,6 +3,7 @@ import Cfg from '../lib/config/config.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import { archivePending, dauCommand, getNowDate, readDAU, readHistory } from '../model/dau.js'
 import { buildDAUReport } from '../model/dauReport.js'
+import { command, modeFor } from '../adapter/QQBot/markdown.js'
 
 function onlineAccounts () {
   return [...new Set(Bot.adapter.map(String))].filter(id => /^\d+$/.test(id) && Bot[id]?.adapter === 'QQBot')
@@ -78,7 +79,7 @@ export class QQBotDAU extends plugin {
     const id = all ? null : target || current
     const ids = all ? onlineAccounts() : [id]
     if (!ids.length || (id && Bot[id]?.adapter !== 'QQBot')) return this.reply('未找到在线的 QQBot 账号', true)
-    const title = all ? 'QQBot 汇总（' + ids.length + ' 个账号，跨账号不去重）' : Bot[id].nickname || id
+    const title = all ? 'QQBot 汇总（' + ids.length + ' 个账号）' : Bot[id].nickname || id
     let report
     try {
       const today = getNowDate()
@@ -102,6 +103,15 @@ export class QQBotDAU extends plugin {
       return this.reply('图表渲染失败，已回退文本统计：\n' + report.text, true)
     }
     const chart = all ? '#daupro汇总' : target ? `#daupro ${target}` : '#daupro'
-    return this.reply(`${report.text}\n\n发送 ${chart} 查看详细图表`, true)
+    const fallbackText = `${report.text}\n\n发送 ${chart} 查看详细图表`
+    const mode = modeFor(this.e.bot?.config?.markdown || {}, null, this.e)
+    if (current && (mode === 'auto' || mode === 'raw')) {
+      const scene = this.e.group_id ? 'group' : 'private'
+      const suffix = all ? '汇总' : target ? ` ${target}` : ''
+      const content = this.e.bot?.config?.button?.priority === 'off' ? report.markdown
+        : `${report.markdown}\n\n***\n\n${command('详细图表', chart, false, false, scene)} ｜ ${command('刷新', '#dau' + suffix, false, false, scene)}`
+      return this.reply({ type: 'markdown', markdownMode: 'raw', content, fallbackText }, true)
+    }
+    return this.reply(fallbackText, true)
   }
 }

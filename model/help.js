@@ -16,8 +16,8 @@ export const pages = {
   控制台: ['#铃音设置标准输入 开启/关闭', '#铃音设置标准输入名称 昵称；控制台未启动时保存供下次使用'],
   QQBot: ['私聊 #QQBot账号 查看账号、连接方式、MD 和小按钮设置', '#Lain连接帮助 · #LainMD帮助 · #Lain小按钮帮助 · #Lain其他设置帮助', '#dau / #daupro 查看统计和月度图表，兼容 #QQBotDAU / #QQBotDAUpro；主人可追加 AppID 或使用 #dau汇总'],
   连接: ['在本机 token.yaml 配置账号：model 0 群和频道、1 仅频道、2 群和单聊。勿在聊天发送密钥，重复添加会删除账号。', '#Lain重连QQBot 启动离线账号；#Lain强制重连QQBot 会中断现有连接'],
-  MD: ['#QQBotMD [AppID:]auto/raw/template/legacy', '#QQBot设置MD [AppID:]模板ID（9位数字_10位数字）', '#Lain数字模式帮助 查看旧模式；当前 QQBot 可省略 AppID，其他入口需填写'],
-  数字模式: ['#QQBotMD [AppID:]数字 会清除字符串模式', '0 关闭、1 全局、2 按规则、3 追加按钮、4 自定义；关闭后可能不再显示键盘'],
+  MD: ['#QQBotMD [AppID:]auto/raw/template/legacy', '#QQBot设置MD [AppID:]模板ID（9位数字_10位数字）', '#LainMD模式帮助 查看模式说明；当前 QQBot 可省略 AppID，其他入口需填写'],
+  MD模式: ['#QQBotMD [AppID:]auto/raw/template/legacy；auto 原生优先，raw 只用原生，template 使用模板，legacy 关闭自动转换', '#QQBotMD [AppID:]数字 会清除字符串模式', '0 关闭、1 全局、2 按规则、3 追加按钮、4 自定义；关闭后可能不再显示键盘'],
   小按钮: ['#QQBot小按钮 [AppID:]开/关/默认；默认跟随全局', '仅影响群聊和单聊键盘，不启用 MD。当前 QQBot 可省略 AppID'],
   其他设置: ['#QQBot设置前缀 [AppID:]开启/关闭', '#QQBot设置QQ图床 [AppID:]QQ号（可能向随机群发图）', '#QQBot设置防倒卖 [AppID:]内容、#QQBot设置防倒卖群号 [AppID:]群号'],
   KOOK: ['#KO账号（兼容 #KOOK，群聊自动转私聊）；#KO重连 / #KO强制重连；私聊 #KO设置 添加、#KO删除序号 删除', '#KO[序号]开启/关闭/默认 自动连接、按钮发送或卡片发送；也可在锅巴按账号编辑'],
@@ -26,9 +26,10 @@ export const pages = {
   ICQQ: ['#ICQQ账号（独立 @icqqjs/icqq，不复用本体）；#ICQQ重连 / #ICQQ强制重连；私聊 #ICQQ设置 添加、#ICQQ删除 删除', '私聊 #ICQQ签名 地址；#ICQQ白名单 刷新全量命令白名单；#ICQQ验证 QQ号 继续登录'],
   管理: ['#铃音更新日志 查看记录；#铃音更新 可能重启，强制更新会丢弃本地修改', '#设置主人 后直接追加用户 ID 或 @目标；#删除主人 需指定目标；#禁用主人 后用 #恢复主人 恢复']
 }
-export const categoryRule = new RegExp(`^#(?:Lain|铃音)(${Object.keys(pages).join('|')})帮助$`, 'i')
+export const categoryRule = new RegExp(`^#(?:Lain|铃音)(${[...Object.keys(pages), '数字模式'].join('|')})帮助$`, 'i')
 export function category (msg) {
   const name = msg.match(categoryRule)?.[1]?.toLowerCase()
+  if (name === '数字模式') return 'MD模式'
   return Object.keys(pages).find(key => key.toLowerCase() === name)
 }
 
@@ -48,6 +49,58 @@ export const helpList = [
     }))
   }
 ]
+const guideGroups = [
+  { title: '常用命令', entries: helpList[0].list.filter(item => item.title !== '#Lain帮助').map(({ title, desc }) => [title, desc]) },
+  { title: 'QQBot', master: true, keys: ['QQBot', '连接', 'MD', 'MD模式', '小按钮', '其他设置'] },
+  { title: '其他平台', master: true, keys: ['KOOK', 'Discord', 'Telegram', 'ICQQ'] },
+  { title: '系统管理', master: true, keys: ['全局', '控制台', '管理'] }
+]
+
+export function mainGuide(isMaster) {
+  const groups = guideGroups.filter(group => !group.master || isMaster)
+  const entries = group => group.entries || group.keys.map(key => [`#Lain${key}帮助`])
+  const note = isMaster ? '分类帮助及管理命令限主人使用。' : '也可以发送 #铃音帮助 打开本页。'
+  return ['铃音帮助', ...groups.map(group => [
+    `━━ ${group.title} ━━`, ...entries(group).map(row => row.join('　'))
+  ].join('\n')), note].join('\n\n')
+}
+
+const qqbotConnections = [
+  ['群聊和单聊', '#QQ群设置0:0:AppID:AppSecret'],
+  ['仅频道和频道私信', '#QQ频道设置0:0:AppID:AppSecret'],
+  ['群聊、单聊和频道', '#QQBot设置0:0:AppID:AppSecret'],
+  ['群聊和单聊（Webhook）', '#QQ群设置0:0:AppID:AppSecret:webhook'],
+  ['添加后上线', '#Lain重连QQBot']
+]
+
+function connectionGuide() {
+  const notes = [
+    '替换 AppID 和 AppSecret；前两个 0 分别表示正式环境、公域频道。沙盒或私域分别改对应位置为 1，公私域不影响普通 QQ 群。',
+    '默认使用 WebSocket。Webhook 默认端口 8080、路径 /qqbot/webhook，还需要在 QQ 开放平台配置公网 HTTPS 回调。',
+    '含 AppSecret 的命令只在本机终端使用，或直接编辑本机 token.yaml。不要在群里发密钥；对已有 AppID 再发设置命令会删除账号。'
+  ]
+  return {
+    text: ['━━ 命令接入 ━━', ...qqbotConnections.map(([scene, cmd]) => `${scene}：\n${cmd}`), ...notes].join('\n\n'),
+    markdown: ['## 命令接入', ['| 用途 | 命令示例 |', '| --- | --- |',
+      ...qqbotConnections.map(([scene, cmd]) => `| ${scene} | \`${cmd}\` |`)].join('\n'),
+    notes.map(note => `> ${note}`).join('\n>\n')].join('\n\n')
+  }
+}
+
+export function categoryGuide(key) {
+  const lines = pages[key].flatMap(line => line.split('；'))
+  const notes = lines.filter(line => !line.includes('#'))
+  const commands = lines.filter(line => line.includes('#'))
+  const highlight = line => line.replace(/#[^\s，。；、（）～|/·：:]+/g, cmd => `**${cmd}**`)
+  const back = '返回 #Lain帮助'
+  const connection = key === 'QQBot' ? connectionGuide() : null
+  const text = [`铃音帮助 · ${key}`, connection?.text, ['━━ 命令与用法 ━━', ...commands.map(line => `• ${line}`)].join('\n'),
+    notes.length && ['━━ 使用提示 ━━', ...notes].join('\n'), back].filter(Boolean).join('\n\n')
+  const markdown = [`# 铃音帮助 · ${key}`, connection?.markdown, ['## 命令与用法', ...commands.map(line => `- ${highlight(line)}`)].join('\n'),
+    notes.length && notes.map(line => `> ${line}`).join('\n'), `> ${highlight(back)}`].filter(Boolean).join('\n\n')
+  return { text, markdown }
+}
+
 export const style = {
   fontColor: '#ceb78b',
   fontShadow: 'none',

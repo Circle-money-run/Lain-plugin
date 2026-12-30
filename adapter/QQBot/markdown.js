@@ -101,7 +101,10 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
     }
     buttons = buttons.map(row => sceneButtons(row, scene))
     const fallback = plain(originals)
-    if (manual) push([manual, ...buttons])
+    if (manual) {
+      const { fallbackText, markdownMode, ...markdown } = manual
+      push([markdown, ...buttons], typeof fallbackText === 'string' && fallbackText ? [[{ type: 'text', text: fallbackText }]] : undefined)
+    }
     else if (mode === 'template' && !template && fallback.length) {
       for (const part of fallback) push(part)
       if (buttons.length) push(buttons)

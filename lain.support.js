@@ -9,14 +9,14 @@ const id = { label: '查看ID', data: '#ID', send: true }
 const panel = { label: '设置面板', data: '#铃音设置', send: true }
 const account = { label: '查看账号', data: '#QQBot账号', send: true }
 const statsButton = (label, data) => ({ label, data, send: true })
-const parent = { 连接: 'QQBot', MD: 'QQBot', 数字模式: 'MD', 小按钮: 'QQBot', 其他设置: 'QQBot' }
+const parent = { 连接: 'QQBot', MD: 'QQBot', MD模式: 'MD', 小按钮: 'QQBot', 其他设置: 'QQBot' }
 
 // 仅匹配插件实际处理的结果；具体设置优先于账号接入。
 const results = [
   [/^#铃音设置标准输入.*/, '控制台'],
   [/^#铃音设置(?:(?:端口|IP|url|文件过期时间).*)?$/, '全局'],
   [/^#QQ(?:群|Bot|频道)小按钮\s*(?:\d+\s*[:：]\s*)?(?:开|关|默认)\s*$/i, '小按钮'],
-  [/^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?[0-4]\s*$/i, '数字模式'],
+  [/^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?[0-4]\s*$/i, 'MD模式'],
   [/^#QQ(?:群|Bot|频道)(?:(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?(?:auto|raw|template|legacy)\s*|设置(?:MD|markdown).+)$/i, 'MD'],
   [/^#QQ(?:群|Bot|频道)设置(?:QQ图床|前缀|防倒卖).+$/i, '其他设置'],
   [/^#QQ(?:群|Bot|频道)?设置\s*[01][:：]/i, '连接'],
@@ -76,9 +76,9 @@ function rows (key, e) {
     case '连接': return [accounts, [fill('重连离线', '#Lain重连QQBot'), fill('强制重连', '#Lain强制重连QQBot')]]
     case 'MD': return [
       options('MD', ['auto', 'raw']), options('MD', ['template', 'legacy']),
-      [fill('模板ID', `#QQBot设置MD ${target}`), go('数字模式'), ...accounts]
+      [fill('模板ID', `#QQBot设置MD ${target}`), go('MD模式'), ...accounts]
     ]
-    case '数字模式': return [options('MD', ['0', '1', '2']), options('MD', ['3', '4']), accounts]
+    case 'MD模式': return [options('MD', ['0', '1', '2']), options('MD', ['3', '4']), accounts]
     case '小按钮': return [options('小按钮', ['开', '关', '默认']), [...accounts, go('MD')]]
     case '其他设置': return [
       [fill('开启前缀', `#QQBot设置前缀 ${target}开启`), fill('关闭前缀', `#QQBot设置前缀 ${target}关闭`)],

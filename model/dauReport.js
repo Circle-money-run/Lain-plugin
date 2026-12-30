@@ -19,6 +19,22 @@ function average (history, since, days) {
   return { avg, complete: rows.length === days }
 }
 
+function reportMarkdown (lines) {
+  const title = lines[0].replace(/[\r\n]+/g, ' ').replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char])
+    .replace(/[\\`*_~\[\]!#|]/g, '\\$&')
+  let comparison = false
+  const body = lines.slice(2).flatMap(line => {
+    const heading = /^\n━━ (.+) ━━$/.exec(line)
+    if (heading) {
+      comparison = heading[1] === '昨日对比'
+      return comparison ? [`\n## ${heading[1]}\n`, '| 指标 | 昨日 → 今日 |', '| --- | --- |'] : [`\n## ${heading[1]}\n`]
+    }
+    const [label, value] = line.split('　')
+    return comparison ? `| ${label} | ${value} |` : `- ${label}：**${value}**`
+  })
+  return [`# ${title}`, '', `> ${lines[1]} · 北京时间`, ...body].join('\n')
+}
+
 export function buildDAUReport (today, accounts, title) {
   const current = accounts.map(account => account.current)
   const dau = { time: today, ...sum(current, dailyMetrics) }
@@ -87,6 +103,7 @@ export function buildDAUReport (today, accounts, title) {
       : yesterday ? { ...yesterday, title: '昨日统计' } : null
   return {
     text: lines.join('\n'),
+    markdown: reportMarkdown(lines),
     days,
     totalDAU
   }
