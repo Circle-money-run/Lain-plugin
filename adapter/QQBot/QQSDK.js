@@ -4,6 +4,44 @@ import { setTimeout as wait } from 'node:timers/promises'
 import Cfg from '../../../../lib/config/config.js'
 import { listenWebhook } from './webhook.js'
 
+const QUOTE_KEY = 'ref_msg_idx'
+
+/** 取出 message_scene.ext 里的引用索引 ref_msg_idx 并从 ext 移除。REFIDX_/TMP_ 不是可回传的 message_id。 */
+export function takeQuoteRef (payload) {
+  const scene = payload?.message_scene
+  if (!Array.isArray(scene?.ext)) return ''
+  let ref = ''
+  const ext = []
+  for (const entry of scene.ext) {
+    if (typeof entry === 'string') {
+      const eq = entry.indexOf('=')
+      if (eq !== -1 && entry.slice(0, eq).trim() === QUOTE_KEY) {
+        ref = entry.slice(eq + 1).trim()
+        continue
+      }
+    }
+    ext.push(entry)
+  }
+  if (!ref) return ''
+  if (ext.length) payload.message_scene = { ...scene, ext }
+  else {
+    const { ext: _ext, ...rest } = scene
+    payload.message_scene = rest
+  }
+  return ref
+}
+
+/** 保留入站引用标记但去掉假 id；被引用正文放 quote 元数据，不并入用户输入。 */
+export function attachQuote (result, refIdx, elements = []) {
+  if (!refIdx) return result
+  const message = Array.isArray(result.message) ? result.message : []
+  if (!message.some(item => item?.type === 'reply' && (item.id || item.event_id))) {
+    result.message = [{ type: 'reply', ref_idx: refIdx }, ...message]
+  }
+  result.quote = { ref_idx: refIdx, elements: Array.isArray(elements) ? elements : [] }
+  return result
+}
+
 function detectImageMeta (buf) {
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
     return { ext: 'png', mime: 'image/png' }
@@ -275,16 +313,19 @@ class LainQQBot extends QQBot {
   }
 
   processPayload (eventId, event, payload) {
+    let quoteRef = ''
     if (event === 'message.group' || event === 'message.private.friend') {
       const author = payload.author || {}
       if (event === 'message.group') payload.group_id = payload.group_openid || payload.group_id
       payload.author = { ...author, id: author.member_openid || author.user_openid || author.id }
+      quoteRef = takeQuoteRef(payload)
     }
     if (event === 'notice' && payload.scene === 'guild') {
       const resolved = payload.data?.resolved || payload.data?.resoloved || {}
       payload.data = { ...payload.data, resoloved: { ...resolved, user_id: resolved.user_id || payload.user_id } }
     }
-    return super.processPayload(eventId, event, payload)
+    const result = super.processPayload(eventId, event, payload)
+    return quoteRef ? attachQuote(result, quoteRef, payload.msg_elements) : result
   }
 }
 

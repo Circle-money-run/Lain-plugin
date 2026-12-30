@@ -5,6 +5,35 @@ import sizeOf from 'image-size'
 const stores = new WeakMap()
 export const isMedia = file => typeof file === 'string' && file.startsWith('qqbot-media://')
 
+function dimension (...values) {
+  for (const value of values) {
+    if (!['number', 'string'].includes(typeof value)) continue
+    const number = Number(value)
+    if (Number.isSafeInteger(number) && number > 0) return number
+  }
+}
+
+/** ImageBed 等实现可能返回 URL 字符串或不同形状的对象。 */
+export function normalizeImageHostResult (result, local = {}) {
+  const candidates = [result, result?.url, result?.link, result?.data,
+    result?.data?.url, result?.data?.link]
+  let url
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' || !candidate.trim()) continue
+    try {
+      const parsed = new URL(candidate.trim())
+      if (!['http:', 'https:'].includes(parsed.protocol)) continue
+      url = parsed.href
+      break
+    } catch { /* 尝试下一个候选字段 */ }
+  }
+  if (!url) throw new Error('图片图床未返回有效的 HTTP/HTTPS URL')
+  const width = dimension(result?.width, result?.data?.width, local.width)
+  const height = dimension(result?.height, result?.data?.height, local.height)
+  if (!width || !height) throw new Error('图片图床返回的尺寸无效，且无法取得本地图片尺寸')
+  return { url, width, height }
+}
+
 export function invalidate (sdk, id) {
   const state = stores.get(sdk)
   if (!state) return
@@ -56,7 +85,9 @@ export async function markdownImage (bot, file, segment, host) {
   const config = bot.config.markdown
   if (config.media === true) {
     try {
-      return await officialImage(bot, Buffer.from(await Bot.Buffer(file)), config.mediaLimit)
+      const image = await officialImage(bot, Buffer.from(await Bot.Buffer(file)), config.mediaLimit)
+      bot.sdk?.logger?.mark?.(`使用官方素材发送图片：${image.file}`)
+      return image
     } catch (error) {
       bot.sdk.logger.warn(`官方素材不可用，改用图床: ${error.detail?.code || error.name}`)
     }

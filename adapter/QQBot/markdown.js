@@ -5,7 +5,40 @@ const modes = ['auto', 'raw', 'template', 'legacy']
 
 export function modeFor (config, data, event) {
   const mode = data?.legacy || event.legacy ? 'legacy' : data?.markdownMode ?? event.markdownMode ?? config.mode ?? config.type
-  return modes.includes(mode) ? mode : undefined
+  if (modes.includes(mode)) return mode
+  // QQ 群纯文本消息不支持 @用户，含 at 段时按原生 Markdown 发送
+  const disabled = config?.mode ?? config?.type
+  const hasAt = (Array.isArray(data) ? data.flat(Infinity) : [data]).some(item => item?.type === 'at')
+  if ((disabled == null || disabled === false || disabled === 0 || disabled === '0') && hasAt && event?.group_id) return 'raw'
+  return undefined
+}
+
+/**
+ * 旧版群媒体消息（msg_type=7）是图片在上、正文说明在下。
+ * 含 at 的群消息自动提升为 Markdown 时沿用这个展示顺序，并保证图片与后续内容之间有换行分隔。
+ */
+export function mediaFirst (items) {
+  const heads = []
+  const images = []
+  const rest = []
+  for (const item of items) {
+    if (item?.type === 'reply') heads.push(item)
+    else if (item?.type === 'image') images.push(item)
+    else rest.push(item)
+  }
+  if (!images.length) return items
+  const content = []
+  for (const image of images) {
+    if (content.length) content.push({ type: 'text', text: '\n' })
+    content.push(image)
+  }
+  if (rest.length) {
+    const first = rest[0]
+    if (!(first?.type === 'text' && /^\s*\n/.test(String(first.text || '')))) {
+      content.push({ type: 'text', text: '\n\n' })
+    }
+  }
+  return [...heads, ...content, ...rest]
 }
 
 const encode = value => encodeURIComponent(String(value)).replace(/['()*!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
@@ -18,7 +51,7 @@ export function command (label, input, enter, reply, scene) {
 
 function at (id, scene) {
   if (scene === 'private') return id === 'all' ? '@全体成员' : `@${encode(id)}`
-  return id === 'all' ? '<qqbot-at-everyone />' : `<qqbot-at-user user_id="${encode(id)}" />`
+  return id === 'all' ? '<qqbot-at-everyone />' : `<qqbot-at-user id="${encode(id)}" />`
 }
 
 export function explicitMarkdown ({ data, type, ...fields }) {
@@ -135,7 +168,7 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
   const hasMenu = data.some(isButton)
   for (let index = 0; index < data.length; index++) {
     const i = data[index]
-    if (i.type === 'reply') { reply = i; continue }
+    if (i.type === 'reply') { if (i.id || i.event_id) reply = i; continue }
     if (isButton(i)) {
       const group = [i]
       if (i.type === 'button') {
@@ -167,7 +200,7 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
       if (!template) content += `![${description}](${url})`
       originals.push({ type: 'image', file, url, description, width: pic.width, height: pic.height })
     } else if (i.type === 'at') {
-      const target = i.qq ?? i.id ?? i.user_id
+      const target = i.qq || i.id || i.user_id
       if (!target) continue
       const user_id = target === 'all' ? 'all' : await resolve(target)
       content += at(user_id, scene)
