@@ -3,9 +3,59 @@ import { isButton, publicCommand, sceneButtons, selectMenu } from './buttons.js'
 
 const modes = ['auto', 'raw', 'template', 'legacy']
 
-export function modeFor (config, data, event) {
-  const mode = data?.legacy || event.legacy ? 'legacy' : data?.markdownMode ?? event.markdownMode ?? config.mode ?? config.type
-  return modes.includes(mode) ? mode : undefined
+const disabled = mode => mode == null || mode === false || mode === 0 || mode === '0'
+
+function explicitMode (data, event) {
+  if (data?.legacy || event?.legacy) return 'legacy'
+  return data?.markdownMode ?? event?.markdownMode
+}
+
+export function modeFor (config, data, event = {}) {
+  const explicit = explicitMode(data, event)
+  const mode = explicit ?? config?.mode ?? config?.type
+  if (modes.includes(mode)) return mode
+  // 单条消息显式指定的模式（含数字 0）优先，不再自动提升
+  if (explicit != null) return undefined
+  // QQ 群纯文本消息不支持 @用户，含 at 段时按原生 Markdown 发送
+  const hasAt = (Array.isArray(data) ? data.flat(Infinity) : [data]).some(item => item?.type === 'at')
+  if (disabled(mode) && hasAt && event?.group_id) return 'raw'
+  return undefined
+}
+
+/** 本次是否仅因“群聊含 at 且 Markdown 关闭”而自动提升为原生 Markdown。 */
+export function autoPromoted (config, data, event = {}) {
+  if (explicitMode(data, event) != null) return false
+  if (!disabled(config?.mode ?? config?.type)) return false
+  return modeFor(config, data, event) === 'raw'
+}
+
+/** 单条消息显式指定的 0–4 数字模式；未指定或为字符串模式时返回 undefined。 */
+export function numericModeFor (data, event = {}) {
+  const explicit = explicitMode(data, event)
+  if (typeof explicit !== 'number' && typeof explicit !== 'string') return undefined
+  if (typeof explicit === 'string' && !explicit.trim()) return undefined
+  const mode = Number(explicit)
+  return Number.isInteger(mode) && mode >= 0 && mode <= 4 ? mode : undefined
+}
+
+/**
+ * 旧版群媒体消息（msg_type=7）是图片在上、正文说明在下。
+ * 含 at 的群消息自动提升为 Markdown 时沿用这个展示顺序；排版换行由 buildMarkdown 在图片成功转成 Markdown 后插入。
+ * 只调整图片集中在末尾的单组消息；图片与正文穿插时保持原顺序，避免打乱图文对应关系。
+ */
+export function mediaFirst (items) {
+  const heads = []
+  let start = 0
+  while (items[start]?.type === 'reply') heads.push(items[start++])
+  const body = items.slice(start)
+  const firstImage = body.findIndex(item => item?.type === 'image')
+  if (firstImage < 0) return items
+  const trailing = body.slice(firstImage).every(item => item?.type === 'image' ||
+    (item?.type === 'text' && !String(item.text ?? '').trim()))
+  if (!trailing) return items
+  const images = body.filter(item => item?.type === 'image')
+  const rest = body.slice(0, firstImage)
+  return [...heads, ...images, ...rest]
 }
 
 const encode = value => encodeURIComponent(String(value)).replace(/['()*!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
@@ -18,36 +68,38 @@ export function command (label, input, enter, reply, scene) {
 
 function at (id, scene) {
   if (scene === 'private') return id === 'all' ? '@全体成员' : `@${encode(id)}`
-  return id === 'all' ? '<qqbot-at-everyone />' : `<qqbot-at-user user_id="${encode(id)}" />`
+  return id === 'all' ? '<qqbot-at-everyone />' : `<qqbot-at-user id="${encode(id)}" />`
 }
 
 export function explicitMarkdown ({ data, type, ...fields }) {
   return { ...(typeof data === 'string' ? { content: data } : data), ...fields, type: 'markdown' }
 }
 
-function rejected (error) {
+function rejected (error, relaxed = false) {
   if (!error) return false
   const detail = error.detail ?? error.response?.data ?? error
-  const status = detail.status ?? error.response?.status
+  const status = Number(detail.status ?? error.response?.status)
   if (status && ![400, 403, 422].includes(status)) return false
+  // 自动提升的消息原本可以普通消息发送：平台明确拒绝时放宽回退，不依赖报错文案关键字
+  if (relaxed && status) return true
   return [40035008, 40035009, 40035010].includes(Number(detail.code)) ||
     (!!(status || Number(detail.code)) && /markdown|keyboard|custom_template_id|模板|按钮/i.test(detail.message || ''))
 }
 
 // Each fallback belongs to exactly one piece. Never replay a successful prefix.
-export async function deliver ({ Pieces, fallbacks = [], invalidations = [], invalidate, templates = [] }, send) {
+export async function deliver ({ Pieces, fallbacks = [], invalidations = [], invalidate, templates = [], relaxed = false }, send) {
   let result
   for (const [index, piece] of Pieces.entries()) {
     try {
       result = await send(piece)
     } catch (error) {
-      if (!rejected(error)) throw error
+      if (!rejected(error, relaxed)) throw error
       const code = error.detail?.code ?? error.response?.data?.code ?? error.code
       if ([40035008, 40035009, 40035010].includes(Number(code))) {
         for (const url of invalidations[index] || []) invalidate?.(url)
       }
       if (templates[index] && ![40035008, 40035009, 40035010].includes(Number(code))) {
-        result = await deliver(await templates[index](), send)
+        result = await deliver({ ...(await templates[index]()), relaxed }, send)
         continue
       }
       if (!fallbacks[index]?.length) throw error
@@ -57,23 +109,32 @@ export async function deliver ({ Pieces, fallbacks = [], invalidations = [], inv
   return result
 }
 
+function trimWhitespace (segments) {
+  let start = 0
+  let end = segments.length
+  while (start < end && segments[start].type === 'text' && !String(segments[start].text ?? '').trim()) start++
+  while (end > start && segments[end - 1].type === 'text' && !String(segments[end - 1].text ?? '').trim()) end--
+  return segments.slice(start, end)
+}
+
 function plain (items) {
   if (items.some(i => isMedia(i.file))) return []
   const parts = []
   let text = []
   for (const item of items) {
     if (item.type === 'image') {
-      parts.push([...text, { type: 'image', file: item.file }])
+      parts.push([...trimWhitespace(text), { type: 'image', file: item.file }])
       text = []
     } else text.push(item)
   }
-  if (text.length) parts.push(text)
+  const tail = trimWhitespace(text)
+  if (tail.length) parts.push(tail)
   return parts
 }
 
-export async function buildMarkdown (data, { mode, scene, config, resolve, format, image, other, priority, rules, hook, invalidate }) {
+export async function buildMarkdown (data, { mode, scene, config, resolve, format, image, other, priority, rules, hook, invalidate, mediaLayout = false }) {
   const Pieces = [], fallbacks = [], invalidations = [], templates = []
-  let reply, content = '', originals = [], buttons = [], manual
+  let reply, content = '', originals = [], buttons = [], manual, markdownImages = 0
   const push = (piece, fallback) => {
     const md = piece[0]
     if (md.type === 'markdown' && config.force_verify_image_resource === true) md.force_verify_image_resource ??= true
@@ -92,6 +153,10 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
         for (const button of [row.buttons].flat()) {
           if (!publicCommand(button)) { keep.push(button); continue }
           const { action, render_data } = button
+          if (mediaLayout && markdownImages) {
+            content += '\n\n'
+            markdownImages = 0
+          }
           content += command(render_data.label, action.data, action.enter, action.reply, scene)
           originals.push({ type: 'text', text: render_data.label })
         }
@@ -129,13 +194,14 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
     originals = []
     buttons = []
     manual = undefined
+    markdownImages = 0
   }
   let pending
   const resolveRules = () => (pending ??= Promise.resolve(rules?.()))
   const hasMenu = data.some(isButton)
   for (let index = 0; index < data.length; index++) {
     const i = data[index]
-    if (i.type === 'reply') { reply = i; continue }
+    if (i.type === 'reply') { if (i.id || i.event_id) reply = i; continue }
     if (isButton(i)) {
       const group = [i]
       if (i.type === 'button') {
@@ -164,19 +230,35 @@ export async function buildMarkdown (data, { mode, scene, config, resolve, forma
       }
       const description = pic.width && pic.height ? `text #${pic.width}px #${pic.height}px` : 'text'
       const url = pic.file.replace(/[\s()<>]/g, encode)
-      if (!template) content += `![${description}](${url})`
+      if (!template) {
+        if (mediaLayout && markdownImages) content += '\n'
+        content += `![${description}](${url})`
+        markdownImages++
+      }
       originals.push({ type: 'image', file, url, description, width: pic.width, height: pic.height })
     } else if (i.type === 'at') {
-      const target = i.qq ?? i.id ?? i.user_id
+      const target = i.qq || i.id || i.user_id
       if (!target) continue
       const user_id = target === 'all' ? 'all' : await resolve(target)
+      if (mediaLayout && markdownImages) {
+        content += '\n\n'
+        markdownImages = 0
+      }
       content += at(user_id, scene)
       originals.push({ type: 'at', user_id })
     } else if (i.type === 'text' || i.type === 'forward') {
       const text = String(i.text ?? '').replaceAll('@everyone', 'everyone')
+      if (mediaLayout && markdownImages) {
+        if (!/^\s*\n/.test(text)) content += '\n\n'
+        markdownImages = 0
+      }
       content += text
       if (text) originals.push({ type: 'text', text })
     } else if (i.type === 'qqbot-cmd') {
+      if (mediaLayout && markdownImages) {
+        content += '\n\n'
+        markdownImages = 0
+      }
       content += command(i.label, i.input, i.enter, i.reply, scene)
       originals.push({ type: 'text', text: String(i.label) })
     } else {

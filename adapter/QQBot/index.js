@@ -1,6 +1,6 @@
-import { invalidate, isMedia, markdownImage } from './media.js'
+import { hasPublicFileServer, invalidate, isMedia, isPublicImageUrl, markdownImage, normalizeImageHostResult } from './media.js'
 import { isButton, menuRows, sceneButtons, selectMenu } from './buttons.js'
-import { buildMarkdown, deliver, explicitMarkdown, modeFor } from './markdown.js'
+import { autoPromoted, buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor, numericModeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
 import lodash from 'lodash'
@@ -36,6 +36,29 @@ const mediaTypes = new Set(['image', 'audio', 'video', 'file'])
 const textTypes = new Set(['text', 'at', 'face', 'link'])
 const richTypes = new Set(['markdown', 'ark', 'card'])
 const ordinaryTypes = new Set([...mediaTypes, ...textTypes, ...richTypes, 'button', 'keyboard', 'record', 'forward', 'qqbot-cmd', 'buble', 'action_button'])
+
+function canHostImage (config) {
+  if (config?.markdown?.media === true) return true
+  if (typeof Bot?.imageToUrl === 'function' || typeof Bot?.uploadFile === 'function') return true
+  if (config?.other?.QQ) return true
+  return hasPublicFileServer(Cfg.Server)
+}
+
+/** 自动提升的消息保留旧版普通消息的 URL 白名单与二维码处理。 */
+async function expandTextUrls (data) {
+  if (typeof Bot?.HandleURL !== 'function') return data
+  const expanded = []
+  for (const item of data) {
+    const text = item?.type === 'text' || item?.type === 'forward' ? String(item.text ?? '') : ''
+    if (!text.trim()) {
+      expanded.push(item)
+      continue
+    }
+    const parts = await Bot.HandleURL(text)
+    expanded.push(...(Array.isArray(parts) ? parts : [parts]))
+  }
+  return expanded
+}
 
 function checkedPlan(plan) {
   if (!plan.Pieces.length) throw new Error('QQBot 消息为空或没有支持的消息段')
@@ -607,20 +630,34 @@ export default class adapterQQBot {
 
   /** raw 是 SDK 段，不是 Markdown 模式。普通段按连续区间沿用原编排。 */
   async getQQBot(data, e) {
-    const selected = modeFor(e.bot.config.markdown || {}, data, e)
+    const markdown = e.bot.config.markdown || {}
+    let selected = modeFor(markdown, data, e)
+    const auto = autoPromoted(markdown, data, e)
+    const singleMode = numericModeFor(data, e)
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
     let pending
     const rules = () => (pending ??= this.button(e))
-    const items = common.array(data).filter(item => ordinaryTypes.has(item?.type) || ['reply', 'raw'].includes(item?.type))
-    if (!items.some(item => item.type === 'raw')) {
-      return checkedPlan(await this.planOrdinary(items, e, selected, rules))
+    let items = common.array(data).filter(item => ordinaryTypes.has(item?.type) || ['reply', 'raw'].includes(item?.type))
+    // 自动提升只适用于原普通消息：含图片时先确认有 QQ 能读取的公网图床，否则保持普通消息原路发送
+    if (auto && items.some(item => item?.type === 'image' && !isMedia(item.url || item.file)) && !canHostImage(e.bot.config)) {
+      selected = undefined
     }
-    const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [] }
+    const promoted = auto && selected === 'raw'
+    const mediaLayout = promoted && !items.some(item => item?.type === 'raw')
+    if (mediaLayout) {
+      items = mediaFirst(items)
+    }
+    if (!items.some(item => item.type === 'raw')) {
+      const plan = checkedPlan(await this.planOrdinary(items, e, selected, rules, { promoted, singleMode, mediaLayout }))
+      if (promoted) plan.relaxed = true
+      return plan
+    }
+    const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [], relaxed: promoted }
     let ordinary = []
     const flush = async () => {
       if (!ordinary.length) return
-      const part = await this.planOrdinary(ordinary, e, selected, rules)
+      const part = await this.planOrdinary(ordinary, e, selected, rules, { promoted, singleMode, mediaLayout })
       ordinary = []
       if (part.invalidate) plan.invalidate = part.invalidate
       for (const [index, piece] of part.Pieces.entries()) {
@@ -632,7 +669,7 @@ export default class adapterQQBot {
     }
     for (let n = 0; n < items.length; n++) {
       const item = items[n]
-      if (item?.type === 'reply') { plan.reply = item; continue }
+      if (item?.type === 'reply') { if (item.id || item.event_id) plan.reply = item; continue }
       if (item?.type !== 'raw') {
         ordinary.push(item)
         continue
@@ -662,7 +699,7 @@ export default class adapterQQBot {
     return checkedPlan(plan)
   }
 
-  async planOrdinary(data, e, selected, rules) {
+  async planOrdinary(data, e, selected, rules, { promoted = false, singleMode, mediaLayout = false } = {}) {
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
     const config = e.bot.config.markdown || {}
@@ -672,13 +709,14 @@ export default class adapterQQBot {
     }
     if (!selected && data.some(i => i.type === 'qqbot-cmd')) selected = 'raw'
     if (selected && selected !== 'legacy') {
+      if (promoted) data = await expandTextUrls(data)
       if (data.some(i => i.type === 'text')) common.MsgTotal(this.id, 'QQBot').catch(() => {})
       if (data.some(i => i.type === 'image')) common.MsgTotal(this.id, 'QQBot', 'image').catch(() => {})
       return buildMarkdown(data, {
-        config, mode: selected, scene, priority, rules,
+        config, mode: selected, scene, priority, rules, mediaLayout,
         hook: Bot.QQBotMarkdown && ((content, scene) => Bot.QQBotMarkdown(e, content, scene)),
         resolve: id => this.resolveId(id, e, 'user'), format: Bot.FormatFile,
-        image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e)),
+        image: (file, item) => markdownImage(e.bot, file, item, file => this.getImage(file, e, promoted)),
         invalidate: url => invalidate(this.sdk, url),
         other: async i => {
           if (i.type === 'record') return this.getAudio(i.file)
@@ -699,7 +737,7 @@ export default class adapterQQBot {
       text.push(str)
       content.push(str)
     }
-    const mode = selected === 'legacy' ? 0 : Number(config.type) || 0
+    const mode = selected === 'legacy' ? 0 : singleMode ?? (Number(config.type) || 0)
     const useLinkButtons = [1, 4].includes(mode) && !['off', 'customOnly'].includes(priority) && !data.some(i => i.type === 'keyboard')
     const links = []
     const addImage = async (file) => {
@@ -757,7 +795,7 @@ export default class adapterQQBot {
           message.push(await this.getAudio(i.file))
           break
         case 'reply':
-          reply = i
+          if (i.id || i.event_id) reply = i
           break
         case 'keyboard':
         case 'button':
@@ -887,22 +925,34 @@ export default class adapterQQBot {
   }
 
   /** 处理图片 */
-  async getImage(file, e) {
+  async getImage(file, e, requirePublic = false) {
     file = await Bot.FormatFile(file)
     const type = 'image'
+    let local
+    /** 只有图床结果缺有效宽高时才读取/下载一次原图取尺寸。 */
+    const localSize = async () => {
+      if (!local) {
+        try { local = sizeOf(await Bot.Buffer(file)) } catch { local = {} }
+      }
+      return local
+    }
+    const hosted = async result => {
+      const image = await normalizeImageHostResult(result, localSize)
+      if (requirePublic && !isPublicImageUrl(image.url)) throw new Error('图床返回的地址不是 QQ 能访问的公网地址')
+      return image
+    }
     try {
       /** 自定义图床 */
       if (Bot?.imageToUrl) {
-        const { width, height, url } = await Bot.imageToUrl(file)
-        common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
-        return { type, file: url, width, height }
+        const image = await hosted(await Bot.imageToUrl(file))
+        common.mark('Lain-plugin', `使用自定义图床发送图片：${image.url}`)
+        return { type, file: image.url, width: image.width, height: image.height }
       } else if (Bot?.uploadFile) {
         /** 老接口，后续废除 */
-        const url = await Bot.uploadFile(file)
-        common.mark('Lain-plugin', `使用自定义图床发送图片：${url}`)
-        const { width, height } = sizeOf(await Bot.Buffer(file))
+        const image = await hosted(await Bot.uploadFile(file))
+        common.mark('Lain-plugin', `使用自定义图床发送图片：${image.url}`)
         console.warn('[Bot.uploadFile]接口即将废除，请查看文档更换新接口！')
-        return { type, file: url, width, height }
+        return { type, file: image.url, width: image.width, height: image.height }
       }
     } catch (error) {
       logger.error('[调用错误][自定义图床] 将继续公网发送图片')
@@ -913,9 +963,9 @@ export default class adapterQQBot {
       /** QQ图床 预留 */
       const QQ = Bot[this.id].config.other.QQ
       if (QQ) {
-        const { width, height, url } = await Bot.uploadQQ(file, QQ)
-        common.mark('Lain-plugin', `QQ图床上传成功：${url}`)
-        return { type, file: url, width, height }
+        const image = await hosted(await Bot.uploadQQ(file, QQ))
+        common.mark('Lain-plugin', `QQ图床上传成功：${image.url}`)
+        return { type, file: image.url, width: image.width, height: image.height }
       }
     } catch (error) {
       logger.error('[调用错误][QQ图床] 将继续公网发送图片')
@@ -923,9 +973,9 @@ export default class adapterQQBot {
     }
 
     /** 公网 */
-    const { width, height, url } = await Bot.FileToUrl(file)
-    common.mark('Lain-plugin', `使用公网临时服务器：${url}`)
-    return { type, file: url, width, height }
+    const image = await hosted(await Bot.FileToUrl(file))
+    common.mark('Lain-plugin', `使用公网临时服务器：${image.url}`)
+    return { type, file: image.url, width: image.width, height: image.height }
   }
 
   /** 处理视频 */
