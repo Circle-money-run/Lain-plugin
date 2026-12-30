@@ -319,6 +319,10 @@ class LainQQBot extends QQBot {
       if (event === 'message.group') payload.group_id = payload.group_openid || payload.group_id
       payload.author = { ...author, id: author.member_openid || author.user_openid || author.id }
       quoteRef = takeQuoteRef(payload)
+    } else if (event === 'notice.group.poke' || event === 'notice.friend.poke') {
+      const author = payload.author || {}
+      if (event === 'notice.group.poke') payload.group_id = payload.group_openid || payload.group_id
+      payload.author = { ...author, id: author.member_openid || author.user_openid || author.id }
     }
     if (event === 'notice' && payload.scene === 'guild') {
       const resolved = payload.data?.resolved || payload.data?.resoloved || {}

@@ -472,6 +472,7 @@ return e.reply(current?.nickname ?? '暂未查询到昵称')
 云崽插件可以按事件类型匹配，直接使用 `Bot.on` 时监听基础事件 `request` 或 `notice`，再判断类型字段。不要对同一个事件重复注册处理逻辑。
 
 - 入群申请匹配 `request.group.add`。互动匹配 `notice.group.action`、`notice.friend.action` 或 `notice.guild.action`。`e.replyAction(0)` 回执成功，另发消息时使用事件提供的 `e.reply(msg)`。频道通知只有带子频道 ID 时才有这个回复方法。
+- 群聊与单聊戳一戳分别匹配 `notice.group.poke` 和 `notice.friend.poke`，包含 `e.operator_id`（发起人）、`e.target_id`（被戳目标，戳机器人时等于 `e.self_id`）、`e.nudge`、`e.action`、`e.suffix` 及被动回复 `e.reply(msg)`（自动携带当前戳一戳的 `msg_id`）。QQBot 官方 API 暂不支持主动向他人发送戳一戳。
 - 频道成员和表情变动可在 `notice.guild` 下查看 `e.sub_type`。子频道、论坛和开放论坛分别使用 `notice.channel`、`notice.forum`、`notice.open_forum`。审核通知按对应场景分发。
 - QQBot 的 `e.bot.uploadMediaImage(file, name)` 返回含 `image_id` 的上传结果，`e.bot.getMediaImages()` 返回有效图片列表，`e.bot.deleteMediaImage(imageId)` 按 ID 删除素材。`e.bot.getGenerateUrl(callbackData)` 返回分享链接。
 - 收到引用消息时：`e.message` 中的引用标记为 `{ type: 'reply', ref_idx: 'REFIDX_...' }`（没有 `id`；已有真实 `message_reference` 时保留原 `id`），引用索引与被引用元素在 `e.quote = { ref_idx, elements }`。`REFIDX_...` 不是消息 ID，不应回传为 `message_reference.message_id`；被引用正文不会并入 `e.msg`，不参与当前用户输入。

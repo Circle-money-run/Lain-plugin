@@ -554,14 +554,36 @@ export default class adapterQQBot {
   async emitNotice(data, scene) {
     const event = makeEvent(data, this.id)
     const request = scene === 'group' && (data.sub_type === 'request' || Boolean(data.join_request_id))
+    const isPoke = !request && data.sub_type === 'poke'
     event.post_type = request ? 'request' : 'notice'
     event.notice_type = scene
     event.time = noticeTime(data)
-    const userId = data.user_id || data.member_openid || data.group_member_openid || data.user_openid || data.operator_id
+    const userId = data.user_id || data.member_openid || data.group_member_openid || data.user_openid ||
+      data.author?.member_openid || data.author?.user_openid || data.author?.id || data.operator_id
     if (userId) event.user_id = this.localId(userId)
     if (data.operator_id) event.operator_id = this.localId(data.operator_id)
-    const passive = data.sub_type === 'action' || (scene === 'group' ? data.sub_type === 'add' : data.sub_type === 'increase')
-    const source = passive && data.event_id ? { event_id: data.event_id } : {}
+    if (isPoke) {
+      event.message_id = data.message_id || data.id
+      event.nudge = data.nudge
+      if (event.user_id) event.operator_id ||= event.user_id
+      const nudgeTo = data.nudge?.to
+      if (!nudgeTo || nudgeTo.is_you) {
+        event.target_id = this.id
+      } else {
+        const rawTarget = nudgeTo.member_openid || nudgeTo.user_openid || nudgeTo.id
+        event.target_id = rawTarget ? this.localId(rawTarget) : this.id
+      }
+      event.action = data.nudge?.action || data.nudge?.action_str || '戳了戳'
+      event.suffix = data.nudge?.suffix || ''
+      if (event.user_id && !event.sender) {
+        const nick = data.user_name || data.author?.username || event.user_id
+        event.sender = { user_id: event.user_id, nickname: nick, card: nick }
+      }
+    }
+    const passive = isPoke || data.sub_type === 'action' || (scene === 'group' ? data.sub_type === 'add' : data.sub_type === 'increase')
+    const source = isPoke
+      ? (event.message_id ? { id: event.message_id } : (data.event_id ? { event_id: data.event_id } : {}))
+      : (passive && data.event_id ? { event_id: data.event_id } : {})
     if (scene === 'group') {
       const groupId = data.group_id || data.group_openid
       if (!groupId) return
@@ -570,7 +592,7 @@ export default class adapterQQBot {
       else if (data.sub_type === 'del') this.groupRoles.delete(this.openId(groupId))
       else if (request || data.sub_type === 'add') await this.ensureGroupRole(groupId)
       event.group = this.pickGroup(event.group_id)
-      if (event.user_id) event.member = this.member(event.group_id, event.user_id, { nickname: data.user_name })
+      if (event.user_id) event.member = this.member(event.group_id, event.user_id, { nickname: data.user_name || data.author?.username })
       if (request) {
         event.request_type = 'group'
         event.sub_type = 'add'
@@ -585,7 +607,18 @@ export default class adapterQQBot {
       event.friend = this.pickFriend(event.user_id)
       event.reply = msg => this.sendFriendMsg(event.user_id, msg, replyOptions(event, source))
     }
-    if (!request) Bot.emit(`notice.${scene}`, event)
+    if (isPoke) {
+      if (scene === 'group' && event.group_id) await this.cacheContact('gl', event.group_id)
+      if (event.user_id) await this.cacheContact('fl', event.user_id)
+      const targetLabel = event.target_id === this.id
+        ? `${Bot[this.id]?.nickname || this.id}(${this.id})`
+        : `${data.nudge?.to?.username || ''}(${event.target_id})`
+      lain.info(this.id, `<${scene === 'group' ? `群:${event.group_id}` : '好友'}><用户:${event.user_id}> 戳一戳 -> ${targetLabel}`)
+    }
+    if (!request) {
+      if (event.sub_type) Bot.emit(`notice.${scene}.${event.sub_type}`, event)
+      Bot.emit(`notice.${scene}`, event)
+    }
     Bot.emit(event.post_type, event)
     const type = scene === 'group' ? 'gl' : 'fl'
     const id = scene === 'group' ? event.group_id : event.user_id
