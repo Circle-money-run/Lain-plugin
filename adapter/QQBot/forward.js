@@ -212,7 +212,7 @@ export async function planQQForward (data, method, build, { render, warn, blocks
         const title = forwardTitle(envelope)
         const image = await render(nodes, title ? { title } : {})
         if (!image?.file?.length) throw new Error('没有生成图片')
-        jobs.push({ groups: [[{ type: 'image', file: image.file }], ...runs(image.extras)], image: true })
+        jobs.push({ groups: [[{ type: 'image', file: image.file }], ...runs(image.extras)] })
       } catch (err) {
         const reason = err?.message ? `（${err.message}）` : ''
         warn?.(`QQ 合并转发长图生成失败${reason}，改用合并排版`)
@@ -227,19 +227,18 @@ export async function planQQForward (data, method, build, { render, warn, blocks
   const empty = () => ({ Pieces: [], fallbacks: [], templates: [], invalidations: [], relaxedPieces: [], messageLog: '' })
   const plan = empty()
   const active = jobs.filter(job => job.groups.some(group => group.length))
-  async function buildJob (groups, last, image = false) {
+  async function buildJob (groups, last) {
     const part = empty()
     for (const [index, items] of groups.entries()) {
       if (!items.length) continue
       const child = plain(items.slice())
-      if (image && index === 0) child.legacy = true
       append(part, await build(child, last && index === groups.length - 1))
     }
     return part
   }
   for (const [index, job] of active.entries()) {
     const last = index === active.length - 1
-    let part = await buildJob(job.groups, last, job.image)
+    let part = await buildJob(job.groups, last)
     if (job.merge && part.Pieces.length > maxSplitPieces) part = await buildJob(job.merge(), last)
     append(plan, part)
   }
