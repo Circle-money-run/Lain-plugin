@@ -1,11 +1,13 @@
 import { Buffer } from 'node:buffer'
 import sizeOf from 'image-size'
 
+const maxNodes = 100
 const maxImages = 16
 const maxImageBytes = 4 * 1024 * 1024
 const maxAvatarBytes = 512 * 1024
-const maxText = 5000
-const timeout = 12000
+const maxText = 30000
+const maxHeight = 16000
+const timeout = 15000
 const avatarTimeout = 3000
 const avatarCache = new Map()
 const avatarPalette = [
@@ -133,11 +135,12 @@ function renderAvatar (author, avatarSrc, fromBot) {
 }
 
 export function forwardPage (nodes, options = {}) {
-  if (nodes.length > 32) throw new Error('QQ 合并转发长图节点过多')
+  if (nodes.length > maxNodes) throw new Error('QQ 合并转发长图节点过多')
   const extras = []
   let images = 0
   let bytes = 0
   let textLength = 0
+  let lineCount = 0
 
   const title = String(options.title || '聊天记录').trim().slice(0, 80) || '聊天记录'
   const defaultAuthor = options.defaultAuthor ? String(options.defaultAuthor).trim() : ''
@@ -184,9 +187,11 @@ export function forwardPage (nodes, options = {}) {
         continue
       }
       const text = typeof item === 'string' ? item : (item.text ?? item.label ?? `[${type}]`)
-      textLength += String(text).length
+      const str = String(text)
+      textLength += str.length
+      lineCount += str.split('\n').length
       if (textLength > maxText) throw new Error('QQ 合并转发长图正文过长')
-      inline.push(formatInlineText(text))
+      inline.push(formatInlineText(str))
     }
     flushInline()
 
@@ -207,7 +212,8 @@ export function forwardPage (nodes, options = {}) {
 
   const countLabel = String(nodes.length).padStart(2, '0')
   const botChipHtml = defaultAuthor ? `<div class="st-chip st-ms"><span>${escape(defaultAuthor.slice(0, 24))}</span></div>` : ''
-  const obiLeft = defaultAuthor ? `✦ 剧集分镜聊天归档 · ${defaultAuthor.slice(0, 32)}` : '✦ 剧集分镜聊天归档'
+  const footLeft = defaultAuthor ? `${defaultAuthor.slice(0, 32)} · 聊天记录` : '聊天记录'
+  const compact = textLength > 1500 || lineCount > 25 || nodes.length > 12
 
   return {
     extras,
@@ -218,6 +224,11 @@ export function forwardPage (nodes, options = {}) {
 body{font:18px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;color:#0f172a;background:#f4faff;-webkit-font-smoothing:antialiased}
 .mono{font-family:"Cascadia Code","JetBrains Mono",Consolas,"Microsoft YaHei",monospace}
 main{position:relative;width:780px;padding:28px 30px;isolation:isolate;overflow:hidden;background-color:#f4faff;background-image:radial-gradient(rgba(56,189,248,0.26) 1.6px,transparent 1.6px),linear-gradient(125deg,#e0f2fe 0%,#ffffff 52%,#ecfeff 100%);background-size:18px 18px,100% 100%}
+main.compact{width:960px;padding:24px 26px}
+main.compact .chat-list{padding:16px 18px 12px}
+main.compact .msg-row{gap:12px;margin-bottom:14px}
+main.compact .avatar{width:40px;height:40px;border-radius:10px}
+main.compact .bubble{padding:10px 14px;font-size:14px;line-height:1.52;font-family:"Cascadia Code","JetBrains Mono",Consolas,"PingFang SC","Microsoft YaHei",monospace}
 .header{position:relative;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px}
 .ep-badge{display:inline-flex;align-items:center;gap:12px;min-width:0;flex:1}
 .ep-num{background:#0f172a;color:#ffffff;padding:6px 15px;font-size:13px;font-weight:900;letter-spacing:0.08em;transform:skewX(-12deg);border-radius:4px;box-shadow:4px 4px 0 #38bdf8;flex-shrink:0}
@@ -255,14 +266,15 @@ time{font:700 12px/1.3 "Cascadia Code","JetBrains Mono",Consolas,monospace;color
 .link{color:#0284c7;text-decoration:underline;text-underline-offset:3px;font-weight:700}
 .note{display:inline-block;margin:4px 0;padding:4px 11px;border-radius:6px;background:#e0f2fe;border:1.5px solid #0f172a;color:#0c4a6e;font:700 14px/1.4 "Cascadia Code","JetBrains Mono","Microsoft YaHei",monospace}
 .msg-img{display:block;max-width:100%;max-height:380px;border-radius:10px;margin:8px 0;border:2px solid #0f172a;box-shadow:4px 4px 0 rgba(56,189,248,0.45)}
-.obi-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:linear-gradient(90deg,#0f172a 0%,#0284c7 58%,#10b981 100%);border-top:2px solid #0f172a;color:#ffffff}
-.obi-jp{font-size:14px;font-weight:900;letter-spacing:0.06em;overflow-wrap:anywhere}
-.obi-meta{font-size:12px;font-weight:800;opacity:0.96;flex-shrink:0}
+.obi-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px;background:linear-gradient(90deg,#f0f9ff 0%,#e0f2fe 100%);border-top:2px solid #0f172a;color:#0c4a6e}
+.obi-left{font-size:13px;font-weight:800;letter-spacing:0.03em;overflow-wrap:anywhere}
+.obi-left .star{color:#0284c7;margin-right:6px}
+.obi-meta{font-size:12px;font-weight:800;color:#0369a1;flex-shrink:0}
 </style>
-<main id="container">
+<main id="container"${compact ? ' class="compact"' : ''}>
   <header class="header">
     <div class="ep-badge">
-      <div class="ep-num mono"><span>CUT // ${countLabel}</span></div>
+      <div class="ep-num mono"><span>LOG // ${countLabel}</span></div>
       <div class="ep-title">${escape(title)}</div>
     </div>
     <div class="ep-status mono">
@@ -272,13 +284,13 @@ time{font:700 12px/1.3 "Cascadia Code","JetBrains Mono",Consolas,monospace;color
   </header>
   <div class="frame">
     <div class="cmd-strip mono">
-      <span>▶ SCENE ARCHIVE // 合并转发记录</span>
+      <span>▶ 合并转发记录</span>
       <span>${nodes.length} MESSAGES</span>
     </div>
     <div class="chat-list">${rows}</div>
     <footer class="obi-strip">
-      <div class="obi-jp">${escape(obiLeft)}</div>
-      <div class="obi-meta mono">ARCHIVED · ${nodes.length} ITEMS</div>
+      <div class="obi-left"><span class="star">✦</span>${escape(footLeft)}</div>
+      <div class="obi-meta mono">共 ${nodes.length} 条消息</div>
     </footer>
   </div>
 </main></html>`
@@ -305,11 +317,12 @@ export async function renderForward (nodes, options = {}) {
     page = await browser.newPage()
     try {
       if (expired) throw new Error('长图渲染超时')
+      await page.setViewport({ width: 1024, height: 1200 })
       await page.setContent(html, { timeout, waitUntil: 'load' })
       const element = await page.$('#container')
       const box = await element?.boundingBox()
-      if (!box || box.height > 8000) throw new Error('QQ 合并转发长图尺寸超限')
-      const file = Buffer.from(await element.screenshot({ type: 'jpeg', quality: 90 }))
+      if (!box || box.height > maxHeight) throw new Error('QQ 合并转发长图尺寸超限')
+      const file = Buffer.from(await element.screenshot({ type: 'jpeg', quality: box.height > 4000 ? 82 : 90 }))
       if (file.length > maxImageBytes) throw new Error('QQ 合并转发长图体积超限')
       return { file, extras }
     } finally {

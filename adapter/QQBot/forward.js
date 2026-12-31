@@ -213,8 +213,9 @@ export async function planQQForward (data, method, build, { render, warn, blocks
         const image = await render(nodes, title ? { title } : {})
         if (!image?.file?.length) throw new Error('没有生成图片')
         jobs.push({ groups: [[{ type: 'image', file: image.file }], ...runs(image.extras)], image: true })
-      } catch {
-        warn?.('QQ 合并转发长图生成失败，改用合并排版')
+      } catch (err) {
+        const reason = err?.message ? `（${err.message}）` : ''
+        warn?.(`QQ 合并转发长图生成失败${reason}，改用合并排版`)
         jobs.push({ groups: merged(messages) })
       }
     } else if (method === 'split' && messages.length <= maxSplitPieces) {
