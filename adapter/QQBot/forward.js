@@ -10,6 +10,16 @@ const legacy = value => value?.data?.type === 'test' && Array.isArray(value.test
 const structured = value => value?.[nodesKey] || value?.type === 'node'
 const content = value => value?.message ?? value?.content ?? value
 
+function forwardTitle (envelope) {
+  const news = envelope?.data?.meta?.detail?.news?.[0]?.text
+  if (typeof news === 'string' && news.trim() && news.trim() !== '1') return news.trim()
+  if (typeof envelope?.data === 'string') {
+    const match = envelope.data.match(/<title[^>]*>([^<]+)<\/title>/i)
+    if (match?.[1]?.trim()) return match[1].trim()
+  }
+  return ''
+}
+
 function forwardNodes (input) {
   const nodes = []
   function walk (value, author, depth) {
@@ -199,7 +209,8 @@ export async function planQQForward (data, method, build, { render, warn, blocks
       jobs.push({ groups: [(envelope.msg ?? messages.flat()).filter(item => item?.type !== 'reply')] })
     } else if (method === 'image' && messages.length) {
       try {
-        const image = await render(nodes)
+        const title = forwardTitle(envelope)
+        const image = await render(nodes, title ? { title } : {})
         if (!image?.file?.length) throw new Error('没有生成图片')
         jobs.push({ groups: [[{ type: 'image', file: image.file }], ...runs(image.extras)], image: true })
       } catch {

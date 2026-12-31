@@ -383,7 +383,12 @@ export default class adapterQQGuild {
 
   async getQQGuild(data) {
     const plan = await planQQForward(data, this.config.other?.forwardMethod, items => this.planQQGuild(items, true), {
-      render: renderForward,
+      render: (nodes, meta) => renderForward(nodes, {
+        ...meta,
+        defaultAuthor: Bot[this.id]?.nickname || this.id,
+        defaultUserId: this.id,
+        defaultAvatar: Bot[this.id]?.avatar
+      }),
       warn: text => globalThis.lain?.warn?.(this.id, text)
     })
     return plan ?? this.planQQGuild(data)

@@ -671,7 +671,12 @@ export default class adapterQQBot {
     const plan = await planQQForward(data, e.bot.config.other?.forwardMethod,
       (items, last) => this.planQQBot(items, e, last ? rules : () => [], false), {
         blocks,
-        render: renderForward,
+        render: (nodes, meta) => renderForward(nodes, {
+          ...meta,
+          defaultAuthor: Bot[this.id]?.nickname || this.id,
+          defaultUserId: this.id,
+          defaultAvatar: Bot[this.id]?.avatar
+        }),
         warn: text => globalThis.lain?.warn?.(this.id, text)
       })
     return checkedPlan(plan ?? await this.planQQBot(data, e, rules))
