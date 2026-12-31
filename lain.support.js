@@ -9,13 +9,14 @@ const id = { label: '查看ID', data: '#ID', send: true }
 const panel = { label: '设置面板', data: '#铃音设置', send: true }
 const account = { label: '查看账号', data: '#QQBot账号', send: true }
 const statsButton = (label, data) => ({ label, data, send: true })
-const parent = { 连接: 'QQBot', MD: 'QQBot', MD模式: 'MD', 小按钮: 'QQBot', 其他设置: 'QQBot' }
+const parent = { 连接: 'QQBot', MD: 'QQBot', MD模式: 'MD', 小按钮: 'QQBot', 合并转发: 'QQBot', 其他设置: 'QQBot' }
 
 // 仅匹配插件实际处理的结果；具体设置优先于账号接入。
 const results = [
   [/^#铃音设置标准输入.*/, '控制台'],
   [/^#铃音设置(?:(?:端口|IP|url|文件过期时间).*)?$/, '全局'],
   [/^#QQ(?:群|Bot|频道)小按钮\s*(?:\d+\s*[:：]\s*)?(?:开|关|默认)\s*$/i, '小按钮'],
+  [/^#QQ(?:群|Bot|频道)(?:设置)?合并转发.*$/i, '合并转发'],
   [/^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?[0-4]\s*$/i, 'MD模式'],
   [/^#QQ(?:群|Bot|频道)(?:(?:MD|markdown)\s*(?:\d+\s*[:：]\s*)?(?:auto|raw|template|legacy)\s*|设置(?:MD|markdown).+)$/i, 'MD'],
   [/^#QQ(?:群|Bot|频道)设置(?:QQ图床|前缀|防倒卖).+$/i, '其他设置'],
@@ -54,9 +55,13 @@ function platform (prefix, privateChat) {
 function rows (key, e) {
   const privateChat = e.isPrivate && !e.isGroup && !e.group_id && !e.guild_id
   const current = e.adapter === 'QQBot' && /^\d+$/.test(e.self_id)
+  const forwardCurrent = current || (e.adapter === 'QQGuild' && /^qg_\d+$/.test(e.self_id))
   // 指定账号的结果页不能把下一次修改悄悄切回当前机器人。
-  const explicit = e.msg.match(/^#QQ(?:群|Bot|频道)(?:小按钮|(?:设置)?(?:MD|markdown)|设置(?:前缀|QQ图床|防倒卖(?:群号)?))\s*(\d+)\s*[:：]/i)?.[1]
+  const explicit =
+    e.msg.match(/^#QQ(?:群|Bot|频道)(?:小按钮|(?:设置)?(?:MD|markdown)|设置(?:前缀|QQ图床|防倒卖(?:群号)?))\s*(\d+)\s*[:：]/i)?.[1] ||
+    e.msg.match(/^#QQ(?:群|Bot|频道)(?:设置)?合并转发\s*(\d+)(?:\s*[:：]|\s+|$)/i)?.[1]
   const target = explicit ? `${explicit}:` : current ? '' : 'AppID:'
+  const forwardTarget = explicit ? `${explicit}:` : forwardCurrent ? '' : 'AppID:'
   const options = (cmd, values) => values.map(value => fill(value, `#QQBot${cmd} ${target}${value}`))
   const accounts = privateChat ? [account] : []
   switch (key) {
@@ -70,7 +75,7 @@ function rows (key, e) {
       [fill('开启', '#铃音设置标准输入开启'), fill('关闭', '#铃音设置标准输入关闭'), fill('昵称', '#铃音设置标准输入名称 ')]
     ]
     case 'QQBot': return [
-      [...accounts, go('连接')], [go('MD'), go('小按钮'), go('其他设置')],
+      [...accounts, go('连接')], [go('MD'), go('小按钮'), go('合并转发'), go('其他设置')],
       current && e.bot?.dauEnabled ? [statsButton('今日简报', '#dau'), statsButton('详细图表', '#daupro'), statsButton('账号汇总', '#dau汇总')] : []
     ]
     case '连接': return [accounts, [fill('重连离线', '#Lain重连QQBot'), fill('强制重连', '#Lain强制重连QQBot')]]
@@ -80,6 +85,11 @@ function rows (key, e) {
     ]
     case 'MD模式': return [options('MD', ['0', '1', '2']), options('MD', ['3', '4']), accounts]
     case '小按钮': return [options('小按钮', ['开', '关', '默认']), [...accounts, go('MD')]]
+    case '合并转发': return [
+      [fill('旧版兼容', `#QQBot合并转发 ${forwardTarget}compat`), fill('逐条发送', `#QQBot合并转发 ${forwardTarget}split`)],
+      [fill('合并排版', `#QQBot合并转发 ${forwardTarget}merge`), fill('聊天记录长图', `#QQBot合并转发 ${forwardTarget}image`)],
+      [{ label: '查看当前', data: explicit ? `#QQBot合并转发 ${explicit}` : forwardCurrent ? '#QQBot合并转发' : '#QQBot合并转发 AppID', send: Boolean(explicit || forwardCurrent) }, ...accounts]
+    ]
     case '其他设置': return [
       [fill('开启前缀', `#QQBot设置前缀 ${target}开启`), fill('关闭前缀', `#QQBot设置前缀 ${target}关闭`)],
       privateChat ? ['QQ图床', '防倒卖', '防倒卖群号'].map(name => fill(name, `#QQBot设置${name} ${target}`)) : []

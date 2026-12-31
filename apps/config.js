@@ -3,10 +3,13 @@ import YAML from '../model/YamlHandler.js'
 import common from '../../../lib/common/common.js'
 import Cfg from '../lib/config/config.js'
 import { modeFor } from '../adapter/QQBot/markdown.js'
+import { forwardMethods, forwardMethodLabel, parseForwardMethod, qqOtherSettings } from '../adapter/QQBot/forwardSettings.js'
 
 const smallCommand = /^#QQ(?:群|Bot|频道)小按钮\s*(?:(\d+)\s*[:：]\s*)?(开|关|默认)\s*$/i
 const modeCommand = /^#QQ(?:群|Bot|频道)(?:MD|markdown)\s*(?:(\d+)\s*[:：]\s*)?(auto|raw|template|legacy|[0-4])\s*$/i
 const templateCommand = /^#QQ(?:群|Bot|频道)设置(?:MD|markdown)\s*(?:(\d+)\s*[:：]\s*)?(\d{9}_\d{10})\s*$/i
+const forwardCommand = /^#QQ(?:群|Bot|频道)(?:设置)?合并转发(.*)$/i
+const forwardChoicesText = forwardMethods.map(([key, label]) => `${key}(${label})`).join(' / ')
 
 function markdownMode (markdown = {}) {
   return modeFor(markdown, [], {}) ?? `type ${markdown.type ?? 0}`
@@ -24,6 +27,11 @@ export class adapter extends plugin {
       event: 'message',
       priority: 1,
       rule: [
+        {
+          reg: forwardCommand,
+          fnc: 'forward',
+          permission: 'master'
+        },
         {
           reg: /^#QQ(群|Bot|频道)设置(QQ图床|前缀|防倒卖(群号)?).+/i,
           fnc: 'other',
@@ -85,6 +93,7 @@ export class adapter extends plugin {
       },
       other: {
         Prefix: true,
+        forwardMethod: 'compat',
         QQ: '',
         Tips: false,
         'Tips-GroupId': ''
@@ -177,7 +186,7 @@ export class adapter extends plugin {
       } else {
           baseInfo += ` (Websocket)`
       }
-      list.push(`${baseInfo}，Markdown 模式: ${markdownMode(i.markdown ?? {})}，小按钮: ${i.smallbtn == null ? '跟随全局' : i.smallbtn ? '开' : '关'}`)
+      list.push(`${baseInfo}，Markdown 模式: ${markdownMode(i.markdown ?? {})}，小按钮: ${i.smallbtn == null ? '跟随全局' : i.smallbtn ? '开' : '关'}，合并转发: ${forwardMethodLabel(i.other?.forwardMethod)}`)
 
     })
 
@@ -217,6 +226,71 @@ export class adapter extends plugin {
     const match = this.e.msg.match(smallCommand)
     if (!match) return this.reply('请使用 #QQBot小按钮 [AppID:]开/关/默认', true)
     return this.updateAccount(match, 'smallbtn')
+  }
+
+  resolveAccountId (appid) {
+    if (appid) return String(appid).trim()
+    if (this.e?.adapter === 'QQBot') return String(this.e.self_id || '').trim()
+    if (this.e?.adapter === 'QQGuild') return String(this.e.self_id || '').replace(/^qg_/, '').trim()
+    return ''
+  }
+
+  async forward () {
+    const raw = (this.e.msg.match(forwardCommand)?.[1] || '').replace(/：/g, ':').trim()
+    let appid = ''
+    let value = ''
+    if (raw) {
+      const colon = raw.indexOf(':')
+      if (colon >= 0) {
+        appid = raw.slice(0, colon).trim()
+        value = raw.slice(colon + 1).trim()
+      } else {
+        const parts = raw.split(/\s+/).filter(Boolean)
+        if (parts.length === 1) {
+          if (/^\d+$/.test(parts[0])) appid = parts[0]
+          else value = parts[0]
+        } else if (parts.length === 2 && /^\d+$/.test(parts[0])) {
+          ;[appid, value] = parts
+        } else {
+          return this.reply(`格式错误，请使用 #QQBot合并转发 [AppID:]<模式>\n可选：${forwardChoicesText}`, true)
+        }
+      }
+    }
+
+    appid = this.resolveAccountId(appid)
+    if (!/^\d+$/.test(appid)) {
+      return this.reply(`请在参数前指定 AppID，例如 #QQBot合并转发 AppID:image\n可选：${forwardChoicesText}`, true)
+    }
+
+    const cfg = new YAML(lain._pathCfg + '/token.yaml')
+    const tokens = cfg.get('token')
+    if (!tokens) return this.reply('无法加载 token 配置文件。', true)
+    if (!Object.hasOwn(tokens, appid) || !tokens[appid]) {
+      return this.reply(`不存在 AppID 为 ${appid} 的 Bot 配置!`, true)
+    }
+
+    if (!value) {
+      const current = forwardMethodLabel(tokens[appid].other?.forwardMethod)
+      return this.reply(`AppID ${appid} 当前合并转发：${current}\n切换示例：#QQBot合并转发 image（支持：${forwardChoicesText}，也可直接写 旧版/逐条/合并/长图）`, true, { at: true })
+    }
+
+    const method = parseForwardMethod(value)
+    if (!method) {
+      return this.reply(`未知的合并转发方式「${value}」\n可选：${forwardChoicesText}（也支持 旧版/逐条/合并/长图）`, true)
+    }
+
+    const nextOther = { ...tokens[appid].other, forwardMethod: method }
+    tokens[appid] = { ...tokens[appid], other: nextOther }
+    cfg.set('token', tokens)
+
+    for (const id of [appid, `qg_${appid}`]) {
+      const bot = globalThis.Bot?.[id]
+      if (['QQBot', 'QQGuild'].includes(bot?.adapter) && bot.config) {
+        bot.config.other = qqOtherSettings(nextOther)
+      }
+    }
+
+    return this.reply(`AppID ${appid} 的合并转发已设置为：${forwardMethodLabel(method)}（立即生效）`, true, { at: true })
   }
 
   async updateAccount ([, appid, value], setting) {

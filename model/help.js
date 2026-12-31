@@ -14,11 +14,12 @@ export const helpCfg = {
 export const pages = {
   全局: ['#铃音设置 查看面板；#铃音设置IP 地址、#铃音设置url 完整网址（二选一）', '#铃音设置端口 数字、#铃音设置文件过期时间 秒数；服务变更需重启'],
   控制台: ['#铃音设置标准输入 开启/关闭', '#铃音设置标准输入名称 昵称；控制台未启动时保存供下次使用'],
-  QQBot: ['私聊 #QQBot账号 查看账号、连接方式、MD 和小按钮设置', '#Lain连接帮助 · #LainMD帮助 · #Lain小按钮帮助 · #Lain其他设置帮助', '#dau / #daupro 查看统计和月度图表，兼容 #QQBotDAU / #QQBotDAUpro；主人可追加 AppID 或使用 #dau汇总'],
+  QQBot: ['私聊 #QQBot账号 查看账号、连接方式、MD、小按钮和合并转发设置', '#Lain连接帮助 · #LainMD帮助 · #Lain小按钮帮助 · #Lain合并转发帮助 · #Lain其他设置帮助', '#dau / #daupro 查看统计和月度图表，兼容 #QQBotDAU / #QQBotDAUpro；主人可追加 AppID 或使用 #dau汇总'],
   连接: ['在本机 token.yaml 配置账号：model 0 群和频道、1 仅频道、2 群和单聊。勿在聊天发送密钥，重复添加会删除账号。', '#Lain重连QQBot 启动离线账号；#Lain强制重连QQBot 会中断现有连接'],
   MD: ['#QQBotMD [AppID:]auto/raw/template/legacy', '#QQBot设置MD [AppID:]模板ID（9位数字_10位数字）', '#LainMD模式帮助 查看模式说明；当前 QQBot 可省略 AppID，其他入口需填写'],
   MD模式: ['#QQBotMD [AppID:]auto/raw/template/legacy；auto 原生优先，raw 只用原生，template 使用模板，legacy 关闭自动转换', '#QQBotMD [AppID:]数字 会清除字符串模式', '0 关闭、1 全局、2 按规则、3 追加按钮、4 自定义；关闭后可能不再显示键盘'],
   小按钮: ['#QQBot小按钮 [AppID:]开/关/默认；默认跟随全局', '仅影响群聊和单聊键盘，不启用 MD。当前 QQBot 可省略 AppID'],
+  合并转发: ['#QQBot合并转发 [AppID:]compat/split/merge/image（支持旧版/逐条/合并/长图，留空查看当前）', 'compat 旧版兼容、split 逐条发送、merge 合并排版、image 聊天记录长图；热更新立即生效，当前 QQBot/频道可省略 AppID'],
   其他设置: ['#QQBot设置前缀 [AppID:]开启/关闭', '#QQBot设置QQ图床 [AppID:]QQ号（可能向随机群发图）', '#QQBot设置防倒卖 [AppID:]内容、#QQBot设置防倒卖群号 [AppID:]群号'],
   KOOK: ['#KO账号（兼容 #KOOK，群聊自动转私聊）；#KO重连 / #KO强制重连；私聊 #KO设置 添加、#KO删除序号 删除', '#KO[序号]开启/关闭/默认 自动连接、按钮发送或卡片发送；也可在锅巴按账号编辑'],
   Discord: ['#DC账号（群聊自动转私聊）；#DC重连 / #DC强制重连；私聊 #DC设置 添加、#DC删除序号 删除', '#DC代理状态；私聊 #DC代理 或 #DC反代 加地址设置，留空清除，#DC强制重连生效', '#DC[序号]开启/关闭/默认 自动连接或按钮发送；也可在锅巴按账号编辑'],
@@ -51,7 +52,7 @@ export const helpList = [
 ]
 const guideGroups = [
   { title: '常用命令', entries: helpList[0].list.filter(item => item.title !== '#Lain帮助').map(({ title, desc }) => [title, desc]) },
-  { title: 'QQBot', master: true, keys: ['QQBot', '连接', 'MD', 'MD模式', '小按钮', '其他设置'] },
+  { title: 'QQBot', master: true, keys: ['QQBot', '连接', 'MD', 'MD模式', '小按钮', '合并转发', '其他设置'] },
   { title: '其他平台', master: true, keys: ['KOOK', 'Discord', 'Telegram', 'ICQQ'] },
   { title: '系统管理', master: true, keys: ['全局', '控制台', '管理'] }
 ]
