@@ -42,6 +42,7 @@ token:
     markdown:
       type: 0
     other:
+      forwardMethod: compat
       Prefix: true
 ```
 
@@ -107,6 +108,7 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 | `newapi` | 默认 `true`，正式环境下使用 `api.bot.qq.com`。显式设为 `false` 可沿用 SDK 原域名。修改后需重新连接账号 |
 | `maxRetry` | WebSocket 的重连次数，默认 `10`，`0` 表示不限次数 |
 | `port`、`path` | Webhook 本地端口和路径，默认 `8080` 和 `/qqbot/webhook`。端口范围 1–65535，路径以 `/` 开头，不含空格、查询参数或片段 |
+| `other.forwardMethod` | 合并转发：`compat` 旧版（默认）、`split` 逐条、`merge` 合并排版、`image` 聊天记录长图。四种会话共用，热更新 |
 | `other.Prefix` | 默认 `true`，把命令开头的 `/` 转换为 `#` |
 | `other.inputNotify` | 默认 `true`，单聊收到消息时自动发送 30 秒“正在输入”状态（回复后自动结束）；可填 `1–60` 自定义秒数，或设为 `false` / `0` 关闭 |
 | `other.QQ` | 可选的 QQ 图床账号，首次接入建议留空，详见[媒体](#媒体) |
@@ -231,6 +233,15 @@ Webhook 等铃音适配器交付事件后才返回成功；交付失败时返回
 | 新增账号 | `#Lain重连QQBot` 或重启云崽 |
 | 修改 `secret`、`model`、`mode`、`port`、`path`、`sandbox`、`allMsg`、`newapi`、`intents`、`maxRetry` | `#Lain强制重连QQBot` 或重启云崽 |
 | 删除账号、修改 `Config-Server.yaml` 监听地址/端口/HTTPS | **重启云崽** |
+
+## 合并转发
+
+QQ群、单聊、频道及频道私信使用账号下的 `other.forwardMethod`，锅巴在「消息与群提示」中可修改，无需重连。它不是 QQ 原生合并转发，也不创建公开记录页。
+
+- `compat`：默认沿用旧版平铺发送。
+- `split`：按转发节点依次发送。有较多节点或预计发出超过 5 个分片时改用 `merge`，不静默截断。
+- `merge`：用分隔线合并排版。图文及其他媒体可能仍需发成多条消息。
+- `image`：用本机 Puppeteer 生成聊天记录长图，展示发送者、可用的时间、文字和可嵌入的图片。远程或本地路径图片不会由渲染页面加载；无法嵌入的图片、音视频和文件标记后单独发送，受当前会话的媒体权限限制。长图超限或无法生成时退回 `merge`。长图本身按普通图片发出，不要求开放公网服务。
 
 ## 媒体
 

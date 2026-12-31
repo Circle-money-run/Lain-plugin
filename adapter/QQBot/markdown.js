@@ -87,19 +87,20 @@ function rejected (error, relaxed = false) {
 }
 
 // Each fallback belongs to exactly one piece. Never replay a successful prefix.
-export async function deliver ({ Pieces, fallbacks = [], invalidations = [], invalidate, templates = [], relaxed = false }, send) {
+export async function deliver ({ Pieces, fallbacks = [], invalidations = [], invalidate, templates = [], relaxed = false, relaxedPieces = [] }, send) {
   let result
   for (const [index, piece] of Pieces.entries()) {
     try {
       result = await send(piece)
     } catch (error) {
-      if (!rejected(error, relaxed)) throw error
+      const relaxedPiece = relaxedPieces[index] ?? relaxed
+      if (!rejected(error, relaxedPiece)) throw error
       const code = error.detail?.code ?? error.response?.data?.code ?? error.code
       if ([40035008, 40035009, 40035010].includes(Number(code))) {
         for (const url of invalidations[index] || []) invalidate?.(url)
       }
       if (templates[index] && ![40035008, 40035009, 40035010].includes(Number(code))) {
-        result = await deliver({ ...(await templates[index]()), relaxed }, send)
+        result = await deliver({ ...(await templates[index]()), relaxed: relaxedPiece }, send)
         continue
       }
       if (!fallbacks[index]?.length) throw error

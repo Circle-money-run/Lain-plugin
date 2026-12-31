@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import Cfg from '../../../../lib/config/config.js'
 import { listenWebhook } from './webhook.js'
+import { qqOtherSettings } from './forwardSettings.js'
 
 const QUOTE_KEY = 'ref_msg_idx'
 
@@ -354,7 +355,7 @@ export default class QQSDK {
       model,
       mode: config.mode || 'websocket',
       newapi: config.newapi ?? true,
-      other: { Prefix: true, inputNotify: true, ...config.other },
+      other: qqOtherSettings(config.other),
       button: { priority: 'custom', ...config.button },
       markdown: { type: 0, ...config.markdown },
       removeAt: true,

@@ -1,5 +1,7 @@
 import { hasPublicFileServer, invalidate, isMedia, isPublicImageUrl, markdownImage, normalizeImageHostResult } from './media.js'
 import { isButton, menuRows, sceneButtons, selectMenu } from './buttons.js'
+import { forwardBlocks, makeQQForward, planQQForward } from './forward.js'
+import { renderForward } from './forwardImage.js'
 import { autoPromoted, buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor, numericModeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
@@ -162,7 +164,7 @@ export default class adapterQQBot {
       pickUser: (userId) => this.pickFriend(userId),
       pickFriend: (userId) => this.pickFriend(userId),
       pickMember: (groupId, userId) => this.pickMember(groupId, userId),
-      makeForwardMsg: async (data) => await common.makeForwardMsg(data),
+      makeForwardMsg: (data) => makeQQForward(data, common.makeForwardMsg),
       getGroupMemberInfo: (group_id, user_id) => this.getGroupMemberInfo(group_id, user_id),
       getGroupMemberList: (group_id) => this.getGroupMemberList(group_id),
       getGroupInfo: (group_id) => this.getGroupInfo(group_id),
@@ -231,7 +233,7 @@ export default class adapterQQBot {
       get is_owner() { return roles.get(rawGroupId)?.role === 'owner' },
       recallMsg: async (msg_id) => await this.recallGroupMsg(rawGroupId, msg_id),
       sendMsg: async (msg) => await this.sendGroupMsg(groupID, msg),
-      makeForwardMsg: async (data) => await common.makeForwardMsg(data),
+      makeForwardMsg: (data) => makeQQForward(data, common.makeForwardMsg),
       getChatHistory: async () => [],
       pickMember: (userID) => this.pickMember(groupID, userID),
       /** 戳一戳 */
@@ -277,7 +279,7 @@ export default class adapterQQBot {
       sendMsg: (msg) => this.sendFriendMsg(userId, msg),
       recallMsg: (messageId) => this.recallPrivateMsg(userId, messageId),
       sendInputNotify: (seconds = 30, msgId) => this.sdk.sendFriendInputNotify(openId, 1, seconds, msgId),
-      makeForwardMsg: (data) => common.makeForwardMsg(data),
+      makeForwardMsg: (data) => makeQQForward(data, common.makeForwardMsg),
       getChatHistory: async () => [],
       getAvatarUrl: (size = 0) => this.getAvatarUrl(size, userId)
     }
@@ -663,16 +665,26 @@ export default class adapterQQBot {
     })
   }
 
+  async getQQBot(data, e, blocks) {
+    let pending
+    const rules = () => (pending ??= this.button(e))
+    const plan = await planQQForward(data, e.bot.config.other?.forwardMethod,
+      (items, last) => this.planQQBot(items, e, last ? rules : () => [], false), {
+        blocks,
+        render: renderForward,
+        warn: text => globalThis.lain?.warn?.(this.id, text)
+      })
+    return checkedPlan(plan ?? await this.planQQBot(data, e, rules))
+  }
+
   /** raw 是 SDK 段，不是 Markdown 模式。普通段按连续区间沿用原编排。 */
-  async getQQBot(data, e) {
+  async planQQBot (data, e, rules, strict = true) {
     const markdown = e.bot.config.markdown || {}
     let selected = modeFor(markdown, data, e)
     const auto = autoPromoted(markdown, data, e)
     const singleMode = numericModeFor(data, e)
     const priority = e.bot.config.button?.priority
     const scene = e.group_id ? 'group' : 'private'
-    let pending
-    const rules = () => (pending ??= this.button(e))
     let items = common.array(data).filter(item => ordinaryTypes.has(item?.type) || ['reply', 'raw'].includes(item?.type))
     // 自动提升只适用于原普通消息：含图片时先确认有 QQ 能读取的公网图床，否则保持普通消息原路发送
     if (auto && items.some(item => item?.type === 'image' && !isMedia(item.url || item.file)) && !canHostImage(e.bot.config)) {
@@ -684,9 +696,9 @@ export default class adapterQQBot {
       items = mediaFirst(items)
     }
     if (!items.some(item => item.type === 'raw')) {
-      const plan = checkedPlan(await this.planOrdinary(items, e, selected, rules, { promoted, singleMode, mediaLayout }))
+      const plan = await this.planOrdinary(items, e, selected, rules, { promoted, singleMode, mediaLayout })
       if (promoted) plan.relaxed = true
-      return plan
+      return strict ? checkedPlan(plan) : plan
     }
     const plan = { Pieces: [], fallbacks: [], templates: [], invalidations: [], relaxed: promoted }
     let ordinary = []
@@ -731,7 +743,7 @@ export default class adapterQQBot {
       plan.Pieces.push(...pieces)
     }
     await flush()
-    return checkedPlan(plan)
+    return strict ? checkedPlan(plan) : plan
   }
 
   async planOrdinary(data, e, selected, rules, { promoted = false, singleMode, mediaLayout = false } = {}) {
@@ -1134,7 +1146,8 @@ export default class adapterQQBot {
 
   async sendActive(type, id, data, source) {
     const group = type === 'group'
-    const message = common.array(data).filter(Boolean)
+    const blocks = forwardBlocks(data)
+    const message = (blocks ? common.array(blocks.flatMap(block => block.regular ?? block.forward.msg ?? [])) : common.array(data)).filter(Boolean)
     const event = {
       bot: Bot[this.id],
       group_id: group ? this.localId(id) : undefined,
@@ -1142,7 +1155,7 @@ export default class adapterQQBot {
       message,
       msg: message.filter(item => item.type === 'text').map(item => item.text).join('').trim()
     }
-    const plan = await this.getQQBot(data, event)
+    const plan = await this.getQQBot(data, event, blocks)
     const { reply } = plan
     const target = await this.resolveId(id, event, type)
     const context = buttonSource(source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id }), event.bot.config)

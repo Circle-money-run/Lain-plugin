@@ -1,5 +1,7 @@
 import { invalidate, isMedia, markdownImage } from './media.js'
 import { sceneButtons } from './buttons.js'
+import { makeQQForward, planQQForward } from './forward.js'
+import { renderForward } from './forwardImage.js'
 import { buildMarkdown, deliver, explicitMarkdown, modeFor } from './markdown.js'
 import lodash from 'lodash'
 import MiaoCfg from '../../../../lib/config/config.js'
@@ -58,7 +60,7 @@ export default class adapterQQGuild {
       pickGroup: (groupID) => this.pickGroup(groupID),
       pickUser: (userId) => this.pickFriend(userId),
       pickFriend: (userId) => this.pickFriend(userId),
-      makeForwardMsg: async (data) => await common.makeForwardMsg(data),
+      makeForwardMsg: (data) => makeQQForward(data, common.makeForwardMsg),
       pickMember: (groupId, userId) => this.pickMember(groupId, userId),
       getGroupMemberInfo: (groupId, userId) => this.getGuildMemberInfo(groupId, userId),
       getGroupMemberList: (groupId) => this.sdk.getGuildMemberList(this.channelIds(groupId).guildId),
@@ -159,7 +161,7 @@ export default class adapterQQGuild {
       getRoles: () => this.sdk.getGuildRoles(guildId),
       setMemberRole: (userId, roleId, enabled) => this.setGuildMemberRole(groupID, userId, roleId, enabled),
       sendMsg: async (msg) => await this.sendGroupMsg(groupID, msg),
-      makeForwardMsg: async (data) => await common.makeForwardMsg(data),
+      makeForwardMsg: (data) => makeQQForward(data, common.makeForwardMsg),
       getChatHistory: async () => [],
       pickMember: (userID) => this.pickMember(groupID, userID),
       /** 戳一戳 */
@@ -207,7 +209,7 @@ export default class adapterQQGuild {
         if (!session()) throw new Error('缺少频道私信会话 ID')
         return this.sdk.recallDirectMessage(session(), messageId, hidetip)
       },
-      makeForwardMsg: (data) => common.makeForwardMsg(data),
+      makeForwardMsg: (data) => makeQQForward(data, common.makeForwardMsg),
       getChatHistory: async () => [],
       getAvatarUrl: () => Bot[this.id].fl.get(user)?.avatar
     }
@@ -379,8 +381,16 @@ export default class adapterQQGuild {
       : this.sendGroupMsg(event.group_id, msg, source, quote)
   }
 
-  /** 转换message为sdk可接收的格式 */
   async getQQGuild(data) {
+    const plan = await planQQForward(data, this.config.other?.forwardMethod, items => this.planQQGuild(items, true), {
+      render: renderForward,
+      warn: text => globalThis.lain?.warn?.(this.id, text)
+    })
+    return plan ?? this.planQQGuild(data)
+  }
+
+  /** 转换message为sdk可接收的格式 */
+  async planQQGuild (data, forwarding = false) {
     const config = this.config.markdown || {}
     let mode = modeFor(config, data, {})
     data = common.array(data)
@@ -433,10 +443,12 @@ export default class adapterQQGuild {
           image.push(i)
           messageLog.push(`<图片:${typeof i.file === 'string' ? i.file.replace(/base64:\/\/.*/, 'base64://...') : 'base64://...'}>`)
           break
+        case 'audio':
+        case 'file':
         case 'video':
-          i.file = await Bot.FormatFile(i.url || i.file)
+          if (forwarding || i.type === 'video') i.file = await Bot.FormatFile(i.url || i.file)
           message.push(i)
-          messageLog.push(`<视频:${typeof i.file === 'string' ? i.file : 'buffer'}>`)
+          messageLog.push(`<${i.type}>`)
           break
         case 'record':
           i.file = await Bot.FormatFile(i.file)
