@@ -15,6 +15,30 @@
 * **onebot:** 最后一个账号断线后恢复喵崽原有属性和方法 ([b1d6d10](https://github.com/Circle-money-run/Lain-plugin/commit/b1d6d10c7305b43a953993f5477efb1b03625c81))
 * **qqbot:** 隐藏锅巴账号列表的版本号字段 ([a692624](https://github.com/Circle-money-run/Lain-plugin/commit/a692624bafea30e1281b57b345b8500589fbf489))
 
+## [1.10.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.9.0...v1.10.0) (2026-12-31)
+
+
+### Features
+
+* **qqbot:** 优化合并转发图片样式 ([011cfa5](https://github.com/Circle-money-run/Lain-plugin/commit/011cfa58bfde9a8fef68d5c50cfeb4e4160c71c4))
+* **qqbot:** 优化合并转发长图为日漫分镜聊天记录样式并修复88888显示 ([fa03558](https://github.com/Circle-money-run/Lain-plugin/commit/fa0355822be351337bb02888e7746a8d9c96e0ef))
+* **qqbot:** 支持兼容合并转发和聊天记录长图，修复锅巴连续保存配置 ([56a617e](https://github.com/Circle-money-run/Lain-plugin/commit/56a617e346273e3ac86e85f3f05318ee18dfde44))
+* **qqbot:** 适配群聊与单聊戳一戳事件及被动回复 ([7a5cefc](https://github.com/Circle-money-run/Lain-plugin/commit/7a5cefcc146c1c6e8ed23a85eb9e60e4f1a1bb94))
+
+
+### Bug Fixes
+
+* **icqq:** 修复重连、同号覆盖和缓存残留 ([c9f7daf](https://github.com/Circle-money-run/Lain-plugin/commit/c9f7dafcdce096fe0c74892fc5f0f9aba6a11dc9))
+* **icqq:** 修复重连、同号覆盖和缓存残留 ([c9f7daf](https://github.com/Circle-money-run/Lain-plugin/commit/c9f7dafcdce096fe0c74892fc5f0f9aba6a11dc9))
+* **icqq:** 修复重连、同号覆盖和缓存残留 ([9539208](https://github.com/Circle-money-run/Lain-plugin/commit/9539208bf63970f57c9870f2869a1f12712678d3))
+* **qqbot:** 修复群聊 @ 渲染、图文顺序与引用解析 ([2329c11](https://github.com/Circle-money-run/Lain-plugin/commit/2329c117acc9ca634e39f028ebc383ba23ac7e22))
+* **qqbot:** 修复群聊 @ 渲染、图文顺序与引用解析 ([2329c11](https://github.com/Circle-money-run/Lain-plugin/commit/2329c117acc9ca634e39f028ebc383ba23ac7e22))
+* **qqbot:** 修复群聊 @ 渲染、图文顺序与引用解析 ([cd6f0bf](https://github.com/Circle-money-run/Lain-plugin/commit/cd6f0bf470f606d99b4ecdd6231db5511e9179c6))
+* **qqbot:** 合并转发长图改走正常图片发送流程 ([b92ac00](https://github.com/Circle-money-run/Lain-plugin/commit/b92ac00c850c93f3b23fa012d324e44eddb74518))
+* **qqbot:** 完善多图回退、公网地址与单条模式优先级 ([86bbd25](https://github.com/Circle-money-run/Lain-plugin/commit/86bbd255a5a3ae716e2a7888d51485c69c00c0c3))
+* **qqbot:** 按评审细化尺寸读取、自动提升回退与图文顺序 ([82d6b44](https://github.com/Circle-money-run/Lain-plugin/commit/82d6b44c2214b89457f8f1cf5de1f260bced5ad6))
+* **qqbot:** 补齐群通知 group_name 并过滤机器人自身戳一戳回执 ([cad1faf](https://github.com/Circle-money-run/Lain-plugin/commit/cad1faf2bd88c1b43ffcdb0e91373a59969ee7ef))
+
 ## [1.8.4](https://github.com/Circle-money-run/Lain-plugin/compare/v1.8.3...v1.8.4) (2026-12-29)
 
 
