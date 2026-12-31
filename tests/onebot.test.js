@@ -350,17 +350,64 @@ test('主框架已登录的账号和全局方法保留', async t => {
   assert.equal(Bot.sendApi, noop)
 })
 
+test('私聊回复和直发过滤 at，保留正文和引用且不修改原消息', async t => {
+  const { bot, send, calls, disconnect } = await connect(t, 11)
+  const incoming = waitEvent(Bot, 'message')
+  send({ ...groupMessage, group_id: undefined, self_id: 11, message_type: 'private', sub_type: 'friend', message: '#设置主人' })
+  const e = await incoming
+  const message = [segment.at(31), '请输入控制台的验证码', { type: 'at', data: { qq: 'all' } }]
+  const original = structuredClone(message)
+  const text = { type: 'text', data: { text: '请输入控制台的验证码' } }
+  const privateCalls = () => calls.filter(call => call.action === 'send_private_msg')
+  const senders = [
+    value => e.reply(value),
+    value => e.friend.sendMsg(value),
+    value => bot.sendPrivateMsg(31, value),
+    value => bot.pickUser(31).sendMsg(value)
+  ]
+  for (const sendMsg of senders) {
+    const count = privateCalls().length
+    assert.equal((await sendMsg(message)).message_id, 64)
+    assert.equal(privateCalls().length, count + 1)
+    assert.deepEqual(privateCalls().at(-1), { action: 'send_private_msg', params: { user_id: 31, message: [text] } })
+  }
+  await e.reply(Promise.resolve(message), true)
+  assert.deepEqual(privateCalls().at(-1).params.message, [{ type: 'reply', data: { id: '73' } }, text])
+  assert.deepEqual(message, original)
+  const count = privateCalls().length
+  assert.equal(await e.reply([segment.at(31), segment.at('all')], true), false)
+  assert.equal(privateCalls().length, count)
+  await disconnect()
+})
+
+test('群聊仍保留普通 at 和全体成员 at', async t => {
+  const { bot, calls, disconnect } = await connect(t, 11)
+  await bot.pickGroup(41).sendMsg([segment.at(31), 'hello', segment.at('all')])
+  assert.deepEqual(calls.at(-1), {
+    action: 'send_group_msg',
+    params: {
+      group_id: 41,
+      message: [
+        { type: 'at', data: { qq: '31' } },
+        { type: 'text', data: { text: 'hello' } },
+        { type: 'at', data: { qq: 'all' } }
+      ]
+    }
+  })
+  await disconnect()
+})
+
 test('临时私聊不回群', async t => {
   const { send, calls, disconnect } = await connect(t, 11)
   const incoming = waitEvent(Bot, 'message')
   send({ ...groupMessage, self_id: 11, message_type: 'private', sub_type: 'group', message: 'temp' })
   const e = await incoming
-  await e.reply('reply', true)
+  await e.reply([segment.at(31), 'reply'], true)
   const { action, params } = calls.at(-1)
   assert.equal(action, 'send_private_msg')
   assert.equal(params.user_id, 31)
   assert.equal(params.group_id, undefined)
-  assert.equal(params.message[0].data.id, '73')
+  assert.deepEqual(params.message, [{ type: 'reply', data: { id: '73' } }, { type: 'text', data: { text: 'reply' } }])
   await disconnect()
 })
 

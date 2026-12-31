@@ -1101,7 +1101,9 @@ class OneBotv11 {
 
   async sendMessage (gid, uid, input, quote) {
     const api = this.api
-    const { message, raw_message, nodes, node, files } = await this.getOneBotv11(await input)
+    const { message: encoded, raw_message, nodes, node, files } = await this.getOneBotv11(await input)
+    // 私聊发送时忽略 at 段，兼容复用群聊消息内容的调用。
+    const message = gid ? encoded : encoded.filter(segment => segment.type !== 'at')
     if (!this.active) throw new Error('OneBot 连接已失效')
     const receipts = []
     const send = async (segments, log, forward) => {
