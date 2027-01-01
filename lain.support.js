@@ -86,8 +86,8 @@ function rows (key, e) {
     case 'MD模式': return [options('MD', ['0', '1', '2']), options('MD', ['3', '4']), accounts]
     case '小按钮': return [options('小按钮', ['开', '关', '默认']), [...accounts, go('MD')]]
     case '合并转发': return [
-      [fill('旧版兼容', `#QQBot合并转发 ${forwardTarget}compat`), fill('逐条发送', `#QQBot合并转发 ${forwardTarget}split`)],
-      [fill('合并排版', `#QQBot合并转发 ${forwardTarget}merge`), fill('聊天记录长图', `#QQBot合并转发 ${forwardTarget}image`)],
+      [fill('旧版兼容', `#QQBot合并转发 ${forwardTarget}compat`), fill('逐条发送', `#QQBot合并转发 ${forwardTarget}split`), fill('合并排版', `#QQBot合并转发 ${forwardTarget}merge`)],
+      [fill('聊天记录长图', `#QQBot合并转发 ${forwardTarget}image`), fill('网页链接', `#QQBot合并转发 ${forwardTarget}url`), fill('网页卡片', `#QQBot合并转发 ${forwardTarget}card`)],
       [{ label: '查看当前', data: explicit ? `#QQBot合并转发 ${explicit}` : forwardCurrent ? '#QQBot合并转发' : '#QQBot合并转发 AppID', send: Boolean(explicit || forwardCurrent) }, ...accounts]
     ]
     case '其他设置': return [

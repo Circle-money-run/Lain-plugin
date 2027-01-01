@@ -391,7 +391,12 @@ export default class adapterQQGuild {
       }
       return this.planQQGuild(items, true)
     }, {
-      record: nodes => createForwardRecord(nodes, getForwardSettings(Cfg.Server), globalThis.redis),
+      record: (nodes, meta) => createForwardRecord(nodes, getForwardSettings(Cfg.Server), globalThis.redis, {
+        ...meta,
+        defaultAuthor: Bot[this.id]?.nickname || this.id,
+        defaultUserId: this.id,
+        defaultAvatar: Bot[this.id]?.avatar
+      }),
       render: (nodes, meta) => renderForward(nodes, {
         ...meta,
         defaultAuthor: Bot[this.id]?.nickname || this.id,

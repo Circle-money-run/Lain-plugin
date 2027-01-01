@@ -679,9 +679,14 @@ export default class adapterQQBot {
         return this.planQQBot(items, e, last ? rules : () => [], false)
       }, {
         blocks,
-        record: nodes => createForwardRecord(nodes, getForwardSettings(Cfg.Server), globalThis.redis),
+        record: (nodes, meta) => createForwardRecord(nodes, getForwardSettings(Cfg.Server), globalThis.redis, {
+          ...meta,
+          defaultAuthor: Bot[this.id]?.nickname || this.id,
+          defaultUserId: this.id,
+          defaultAvatar: Bot[this.id]?.avatar
+        }),
         // QQBot SDK Sender 将 card.data 作为 msg_type 8 的 card 字段发送。
-        card: ({ url, nodeCount, ttlHours }) => {
+        card: ({ url, nodeCount, ttlHours, title }) => {
           if (Bot.getUrls?.(url, Cfg.WhiteLink).length) return
           const avatar = e.bot.avatar ?? Bot[this.id]?.avatar
           if (typeof avatar !== 'string' || !isPublicImageUrl(avatar)) {
@@ -689,7 +694,7 @@ export default class adapterQQBot {
             return
           }
           const content = {
-            title: '聊天记录',
+            title: String(title || '聊天记录').slice(0, 40),
             description: `${nodeCount} 条消息 · ${ttlHours} 小时内有效`,
             pic_url: avatar,
             url

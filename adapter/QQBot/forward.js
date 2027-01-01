@@ -208,10 +208,11 @@ export async function planQQForward (data, method, build, { render, record, card
     if (method === 'compat') {
       jobs.push({ groups: [(envelope.msg ?? messages.flat()).filter(item => item?.type !== 'reply')] })
     } else if (['image', 'url', 'card'].includes(method) && messages.length) {
+      const title = forwardTitle(envelope)
+      const meta = title ? { title } : {}
       const imageGroups = async (sentSeparately = []) => {
         try {
-          const title = forwardTitle(envelope)
-          const image = await render(nodes, title ? { title } : {})
+          const image = await render(nodes, meta)
           if (!image?.file?.length) throw new Error('没有生成图片')
           return [[{ type: 'image', file: image.file }], ...runs((image.extras ?? []).filter(item => !sentSeparately.includes(item)))]
         } catch (err) {
@@ -222,7 +223,7 @@ export async function planQQForward (data, method, build, { render, record, card
       }
       if (method !== 'image') {
         try {
-          const page = await record?.(nodes)
+          const page = await record?.(nodes, meta)
           if (!page?.url) throw new Error('没有生成链接')
           let segment
           if (method === 'card' && card) {
@@ -230,8 +231,9 @@ export async function planQQForward (data, method, build, { render, record, card
           }
           jobs.push({ groups: [[{ type: 'text', text: page.url }], ...runs(page.extras ?? [])], page, segment, imageGroups })
           continue
-        } catch {
-          warn?.('QQ 合并转发网页不可用，改用长图')
+        } catch (err) {
+          const reason = err?.message ? `（${err.message}）` : ''
+          warn?.(`QQ 合并转发网页不可用${reason}，改用长图`)
         }
       }
       jobs.push({ groups: await imageGroups() })

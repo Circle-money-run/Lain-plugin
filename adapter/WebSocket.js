@@ -5,7 +5,7 @@ import { createServer as createHttpsServer } from 'node:https'
 import { isIP } from 'node:net'
 import path from 'node:path'
 import express from 'express'
-import { forwardRequestId, isForwardLogPath, registerForwardRoute } from './QQBot/forwardWeb.js'
+import { forwardAssetName, forwardRequestId, isForwardLogPath, registerForwardRoute } from './QQBot/forwardWeb.js'
 import { getForwardSettings } from './QQBot/forwardSettings.js'
 import WS from 'ws'
 import Cfg from '../lib/config/config.js'
@@ -456,7 +456,7 @@ export class WebSocket {
       const rawUrl = req.originalUrl || req.url
       const parsedUrl = parseRequestUrl(rawUrl)
       const pathname = parsedUrl?.pathname || req.path || '/'
-      if (forwardRequestId(req) && getForwardSettings(this.getServerConfig()).enabled) {
+      if ((forwardRequestId(req) || forwardAssetName(req)) && getForwardSettings(this.getServerConfig()).enabled) {
         req._lainAuthMethod = 'forward-link'
         return next()
       }
