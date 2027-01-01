@@ -5,6 +5,8 @@ import { createServer as createHttpsServer } from 'node:https'
 import { isIP } from 'node:net'
 import path from 'node:path'
 import express from 'express'
+import { forwardRequestId, isForwardLogPath, registerForwardRoute } from './QQBot/forwardWeb.js'
+import { getForwardSettings } from './QQBot/forwardSettings.js'
 import WS from 'ws'
 import Cfg from '../lib/config/config.js'
 import OneBot, { OneBotv11WS } from './OneBotv11/index.js'
@@ -86,6 +88,7 @@ export function isSensitiveKey (key, extraKeys = new Set()) {
 
 export function sanitizeUrl (rawUrl, extraKeys = new Set()) {
   if (typeof rawUrl !== 'string' || !rawUrl) return '/'
+  if (isForwardLogPath(rawUrl)) return '/forward/[id]'
   try {
     const parsed = new URL(rawUrl, 'http://localhost')
     if (!parsed.search) return parsed.pathname
@@ -313,7 +316,9 @@ export class WebSocket {
         if (res.headersSent || res.writableEnded) return
         if (err) {
           const status = Number.isInteger(err.status || err.statusCode) ? (err.status || err.statusCode) : 500
-          const message = status < 500 ? (err.message || 'Bad Request') : 'Internal Server Error'
+          const message = status < 500
+            ? (isForwardLogPath(req.originalUrl || req.url) ? 'Bad Request' : (err.message || 'Bad Request'))
+            : 'Internal Server Error'
           this.logEvent('http.error', {
             method: req.method,
             url: sanitizeUrl(req.url, this.getSensitiveKeys()),
@@ -348,10 +353,11 @@ export class WebSocket {
 
     const pathname = parsedUrl.pathname
     const safeUrl = sanitizeUrl(request.url, sensitiveKeys)
+    const loggedPath = isForwardLogPath(request.url) ? '/forward/[id]' : pathname
     const wss = this.path[pathname]
     if (!wss) {
       this.logEvent('ws.upgrade.rejected', {
-        path: pathname,
+        path: loggedPath,
         url: safeUrl,
         status: 404,
         reason: 'not_found',
@@ -366,7 +372,7 @@ export class WebSocket {
       const auth = authenticateRequest(request, parsedUrl, this.getServerConfig().auth)
       if (!auth.ok) {
         this.logEvent('ws.upgrade.rejected', {
-          path: pathname,
+          path: loggedPath,
           url: safeUrl,
           status: 401,
           reason: auth.reason,
@@ -382,7 +388,7 @@ export class WebSocket {
       const connectedAt = Date.now()
       const selfId = request.headers?.['x-self-id'] ? String(request.headers['x-self-id']) : undefined
       this.logEvent('ws.connected', {
-        path: pathname,
+        path: loggedPath,
         url: safeUrl,
         ip,
         selfId,
@@ -391,7 +397,7 @@ export class WebSocket {
       })
       ws.once('close', (code) => {
         this.logEvent('ws.closed', {
-          path: pathname,
+          path: loggedPath,
           ip,
           selfId,
           code,
@@ -425,13 +431,15 @@ export class WebSocket {
       const rawUrl = req.originalUrl || req.url
       const parsedUrl = parseRequestUrl(rawUrl)
       const pathname = parsedUrl?.pathname || req.path || '/'
+      const forwardPage = isForwardLogPath(rawUrl)
+      const loggedPath = forwardPage ? '/forward/[id]' : pathname
       res.on('finish', () => {
-        if (this.isQuietPath(pathname) && res.statusCode < 400) return
+        if (this.isQuietPath(loggedPath) && res.statusCode < 400) return
         const sensitiveKeys = this.getSensitiveKeys()
         const level = res.statusCode >= 500 ? 'error' : (res.statusCode >= 400 ? 'warn' : null)
         this.logEvent('http.access', {
           method: req.method,
-          path: pathname,
+          path: loggedPath,
           url: sanitizeUrl(rawUrl, sensitiveKeys),
           status: res.statusCode,
           durationMs: Date.now() - start,
@@ -443,10 +451,15 @@ export class WebSocket {
       next()
     })
 
-    // 全局鉴权中间件（跳过 skipAuth 路径及受控 /api/File）
+    // 全局鉴权中间件（跳过 skipAuth 路径及受控 /api/File 和精确的转发页 GET）
     app.use((req, res, next) => {
-      const parsedUrl = parseRequestUrl(req.originalUrl || req.url)
+      const rawUrl = req.originalUrl || req.url
+      const parsedUrl = parseRequestUrl(rawUrl)
       const pathname = parsedUrl?.pathname || req.path || '/'
+      if (forwardRequestId(req) && getForwardSettings(this.getServerConfig()).enabled) {
+        req._lainAuthMethod = 'forward-link'
+        return next()
+      }
       if (this.shouldSkipAuth(pathname)) {
         req._lainAuthMethod = 'skip'
         return next()
@@ -460,6 +473,9 @@ export class WebSocket {
       req._lainAuthMethod = auth.method
       next()
     })
+
+    // QQ 转发页面使用与全局鉴权相同的动态开关和 HTTPS 配置。
+    registerForwardRoute(app, () => getForwardSettings(this.getServerConfig()), () => globalThis.redis)
 
     // 轻量健康检查
     app.get('/health', (req, res) => {

@@ -2,6 +2,8 @@ import { hasPublicFileServer, invalidate, isMedia, isPublicImageUrl, markdownIma
 import { isButton, menuRows, sceneButtons, selectMenu } from './buttons.js'
 import { forwardBlocks, makeQQForward, planQQForward } from './forward.js'
 import { renderForward } from './forwardImage.js'
+import { getForwardSettings, redactForwardLinks } from './forwardSettings.js'
+import { createForwardRecord } from './forwardWeb.js'
 import { autoPromoted, buildMarkdown, deliver, explicitMarkdown, mediaFirst, modeFor, numericModeFor } from './markdown.js'
 import { exec } from 'child_process'
 import fs from 'fs'
@@ -465,7 +467,7 @@ export default class adapterQQBot {
     }
     await this.cacheContact('fl', e.user_id)
     common.recvMsg(e.self_id, e.adapter).catch(() => lain.warn(this.id, '消息统计写入失败'))
-    lain.info(this.id, `<${isGroup ? `群:${e.group_id}` : '好友'}><用户:${e.user_id}> -> ${this.messageLog(e.message)}`)
+    lain.info(this.id, `<${isGroup ? `群:${e.group_id}` : '好友'}><用户:${e.user_id}> -> ${redactForwardLinks(this.messageLog(e.message))}`)
     if (Cfg.Other.QQBotdau) {
       received.set(e, { time: receivedAt, user: data.user_id })
       await this.trackDAU('receive', { user: data.user_id, group: isGroup && data.group_id }, receivedAt)
@@ -668,16 +670,39 @@ export default class adapterQQBot {
   async getQQBot(data, e, blocks) {
     let pending
     const rules = () => (pending ??= this.button(e))
+    const warn = text => globalThis.lain?.warn?.(this.id, text)
     const plan = await planQQForward(data, e.bot.config.other?.forwardMethod,
-      (items, last) => this.planQQBot(items, e, last ? rules : () => [], false), {
+      async (items, last, { forwardUrl } = {}) => {
+        if (forwardUrl && Bot.getUrls?.(forwardUrl, Cfg.WhiteLink).length) {
+          items = Object.assign(await expandTextUrls(items), { markdownMode: items.markdownMode, legacy: items.legacy })
+        }
+        return this.planQQBot(items, e, last ? rules : () => [], false)
+      }, {
         blocks,
+        record: nodes => createForwardRecord(nodes, getForwardSettings(Cfg.Server), globalThis.redis),
+        // QQBot SDK Sender 将 card.data 作为 msg_type 8 的 card 字段发送。
+        card: ({ url, nodeCount, ttlHours }) => {
+          if (Bot.getUrls?.(url, Cfg.WhiteLink).length) return
+          const avatar = e.bot.avatar ?? Bot[this.id]?.avatar
+          if (typeof avatar !== 'string' || !isPublicImageUrl(avatar)) {
+            warn('QQ 合并转发卡片缺少可用的机器人头像，改用网页链接')
+            return
+          }
+          const content = {
+            title: '聊天记录',
+            description: `${nodeCount} 条消息 · ${ttlHours} 小时内有效`,
+            pic_url: avatar,
+            url
+          }
+          return { type: 'card', data: { type: 'tuwen', content } }
+        },
         render: (nodes, meta) => renderForward(nodes, {
           ...meta,
           defaultAuthor: Bot[this.id]?.nickname || this.id,
           defaultUserId: this.id,
           defaultAvatar: Bot[this.id]?.avatar
         }),
-        warn: text => globalThis.lain?.warn?.(this.id, text)
+        warn
       })
     return checkedPlan(plan ?? await this.planQQBot(data, e, rules))
   }
@@ -1164,6 +1189,8 @@ export default class adapterQQBot {
     const { reply } = plan
     const target = await this.resolveId(id, event, type)
     const context = buttonSource(source || (reply?.event_id ? { event_id: reply.event_id } : { id: reply?.id }), event.bot.config)
+    // The SDK automatically retries failed streams as ordinary messages.
+    if (plan.forwardWeb) delete context.stream
     const result = await deliver(plan, async piece => {
       const payload = reply ? [reply, ...[piece].flat()] : piece
       return group
@@ -1177,6 +1204,7 @@ export default class adapterQQBot {
     if (typeof msg === 'string' && msg.includes('歌曲分享失败：')) return false
     const options = buttonSource(replyOptions(e), e.bot.config)
     const plan = await this.getQQBot(msg, e)
+    if (plan.forwardWeb) delete options.stream
     const reference = plan.reply || (quote && { type: 'reply', id: e.message_id })
     const result = await deliver(plan, piece => this.sendMsg(e, piece, reference, options))
     return this.returnResult(result)

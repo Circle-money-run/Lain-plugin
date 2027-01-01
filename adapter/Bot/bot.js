@@ -1,4 +1,5 @@
 import { buttons, installButton } from '../QQBot/buttons.js'
+import { redactForwardLinks } from '../QQBot/forwardSettings.js'
 import sizeOf from 'image-size'
 import QrCode from 'qrcode'
 import get_urls from 'get-urls'
@@ -448,7 +449,7 @@ Bot.HandleURL = async function (msg) {
 
   let promises = urls.map(link => {
     return new Promise((resolve, reject) => {
-      common.mark('Lain-plugin', `url替换：${link}`)
+      common.mark('Lain-plugin', `url替换：${redactForwardLinks(link)}`)
       QrCode.toBuffer(link, {
         errorCorrectionLevel: 'H',
         type: 'png',

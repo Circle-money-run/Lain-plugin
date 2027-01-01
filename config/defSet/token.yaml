@@ -31,7 +31,7 @@ default:
       img_dec: img_dec                    # markdown模板图片宽高键
       img_url: img_url                    # markdown模板图片url键
     other:                                # 其他配置
-      forwardMethod: compat               # 合并转发：compat / split / merge / image
+      forwardMethod: compat               # 合并转发：compat / split / merge / image / url / card
       Prefix: true                        # QQ频道、QQ群Bot前缀转换 [/] => [#]   true-开启  false-关闭
       inputNotify: true                   # QQBot 单聊收到消息时自动发送“正在输入”状态（true 默认 30 秒，也可填 1-60 秒，false/0 关闭）
       QQ:                                 # 可选的 QQ 图床账号，会尝试发送图片，建议留空

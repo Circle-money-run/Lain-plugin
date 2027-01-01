@@ -17,13 +17,16 @@
 
 ### 1. `Config-Server.yaml`（HTTP 与 WebSocket 服务）
 
-控制插件内置的 HTTP / HTTPS 服务、鉴权与回环保护、结构化脱敏日志、受控临时文件服务、健康检查（`GET /health`）、反向 WebSocket 接入端口以及可选的正向 OneBot WebSocket 客户端。
+控制插件内置的 HTTP / HTTPS 服务、鉴权与回环保护、结构化脱敏日志、受控临时文件服务、可选的 QQBot 合并转发网页、健康检查（`GET /health`）、反向 WebSocket 接入端口以及可选的正向 OneBot WebSocket 客户端。
 
 ```yaml
 host: 127.0.0.1      # HTTP 和 WebSocket 监听地址，默认仅限本机
 port: 2955           # HTTP 与 WebSocket 共用端口
 baseIP: 0.0.0.0      # 临时文件服务主机 IP 或域名（与 baseUrl 二选一）
-baseUrl:             # 临时文件公网访问根地址（优先于 baseIP），例如 https://bot.example.com
+baseUrl:             # 临时文件与转发网页共用的公网根地址，例如 https://bot.example.com
+forward:
+  enabled: false     # QQBot 转发网页默认关闭；持有链接者均可查看
+  ttlHours: 24       # Redis 记录有效期（整数小时，1–168），只影响新写入的记录
 InvalidTime: 30      # 临时文件有效期（秒），到期同步清理内存与磁盘文件
 FileMaxTimes: 0      # 临时文件最大下载次数，0 表示不限制（仅按有效期过期）
 
@@ -55,11 +58,13 @@ Client:              # 可选：正向 OneBot v11 WebSocket 客户端
 | --- | --- | --- |
 | `host` | 监听地址。默认 `127.0.0.1` 仅允许本机连接；跨主机接入需改为 `0.0.0.0` 并配置 `auth` 鉴权与防火墙 | 重启生效 |
 | `port` | HTTP 与 WebSocket 共用端口，默认 `2955`。反向 WS 路径为 `/OneBotv11` | 重启生效 |
-| `baseUrl` | 临时文件服务公网根地址（含 `http://` 或 `https://`），插件会在末尾拼接 `/api/File/<随机文件名>`。设置后优先于 `baseIP` | 热更新 |
+| `baseUrl` | 公网根地址。临时文件支持 HTTP(S)，优先于 `baseIP`，拼接 `/api/File/<随机文件名>`；转发网页只接受 HTTPS，拼接 `/forward/<ID>`，不回退到 `baseIP` | 热更新 |
+| `forward.enabled` | QQBot 网页链接与网页卡片共用的全局开关，默认 `false`。开启后还需有效的 `baseUrl`、可用的 Redis 及账号的 `other.forwardMethod: url` 或 `card` | 热更新 |
+| `forward.ttlHours` | Redis 中转发网页的有效期，整数 `1–168` 小时，默认 `24`。仅影响新写入的记录，已有记录按原 TTL 过期，与 `InvalidTime`、`FileMaxTimes` 无关 | 热更新 |
 | `baseIP` | 未设置 `baseUrl` 时，按 `http://<baseIP>:<port>/api/File/<随机文件名>` 生成地址（仅 HTTPS 同端口时使用 `https://`）。注意 `0.0.0.0` 不能作为公网取图地址 | 热更新 |
 | `InvalidTime` | 临时文件生成后的有效秒数，默认 `30`；到期后同步清理内存记录与磁盘文件 | 热更新 |
 | `FileMaxTimes` | 临时文件允许下载的最大次数，默认 `0`（不限制）；达到上限后立即失效并删盘 | 热更新 |
-| `auth.token` | 全局鉴权令牌，采用恒定时间校验；支持 `Authorization: Bearer <token>` 与 `?access_token=<token>`。配置后本机与远程均须携带凭据 | 热更新 |
+| `auth.token` | 全局鉴权令牌，采用恒定时间校验；支持 `Authorization: Bearer <token>` 与 `?access_token=<token>`。配置后访问受保护路由时，本机与远程均须携带凭据 | 热更新 |
 | `auth.headers` | 可选自定义鉴权请求头映射（需同时匹配全部配置项）；与 `auth.token` 均配置时满足任一方式即可通过 | 热更新 |
 | `auth.allowLoopbackWithoutAuth` | 默认 `true`：未配置 `token` 与 `headers` 时仅允许本机回环直连，非回环或反代透传的外部请求一律返回 `401 Unauthorized`；设为 `false` 则未配鉴权时拒绝全部受保护访问 | 热更新 |
 | `https.*` | 可选内置 HTTPS / WSS 服务，复用同一套 Express 路由与 WebSocket 升级逻辑；`key` 与 `cert` 填写 PEM 文件路径 | 重启生效 |
@@ -70,6 +75,18 @@ Client:              # 可选：正向 OneBot v11 WebSocket 客户端
 > - 服务内置轻量健康检查接口 `GET /health`（返回 `{ "ok": true, "uptime": <秒> }`），默认跳过全局鉴权并列入 `log.quietPaths`。
 > - 受控临时文件路由 `GET /api/File/:name` 校验文件名防路径穿越、仅放行未过期且未达次数上限的临时文件，并统一附加 `X-Content-Type-Options: nosniff` 且禁用 `X-Powered-By`；文件名采用 16 字节随机 hex 防猜测。
 > - QQBot Webhook 复用主服务端口时会自动加入鉴权豁免列表，由自身 Ed25519 验签保护。
+
+#### QQBot 转发网页的公网访问
+
+必须显式配置完整的 HTTPS `baseUrl`，例如 `https://bot.example.com`。主机应为公网形式的域名或 IP，不能是单段主机名、`localhost`、回环、私网或保留地址，不能带用户名、密码、查询串或片段。插件只做地址格式和主机检查，不验证实际的公网可达性。
+
+- 为此功能只添加 `/forward/` 的反向代理规则，保留 `/forward/<ID>` 路径，默认上游为 `http://127.0.0.1:2955`。仅当代理能剥离前缀时才可在 `baseUrl` 中加路径：例如 `https://bot.example.com/bot` 对外使用 `/bot/forward/<ID>`，转发到插件时应为 `/forward/<ID>`。不要把整个 HTTP/WS 服务公开。
+- 禁用反向代理、CDN 对转发页的缓存。在代理、CDN、WAF 等外部日志中隐藏完整请求路径或将其脱敏为 `/forward/[id]`，包括错误日志，避免泄露链接。
+- 功能启用且地址有效时，只有精确匹配 `GET /forward/<ID>` 的转发页新增全局鉴权豁免。QQ 打开卡片时附加的查询参数（如 `?qq_aio_chat_type=3`）会被忽略，记录只按路径中的 43 位 ID 读取。其他路由的全局 `auth` 及原有豁免不变，不要为此关闭全局鉴权。
+- 转发页按直连地址限流（每分钟 60 次），同一反代出口的访问共享此上限。
+
+> [!WARNING]
+> 网页内容存入部署方的 Redis，离开 QQ 的会话权限控制。有效期内任何持有链接者均可免登录查看，不限 QQ 身份或群成员。敏感内容请勿使用网页模式。详见[启用转发网页](QQBot.md#启用转发网页)。
 
 ---
 
@@ -97,6 +114,8 @@ ImgQuality: 100         # 插件图片渲染缩放比例（%），范围 50-200�
 
 > [!TIP]
 > `ImgQuality` 调整的是截图渲染缩放比例（`scale`），不是 JPEG 压缩质量。
+
+QQBot 转发网页使用现有的 `WhiteLink` 域名白名单。`url` 和 `card` 回退的链接在 Markdown 及旧数字模式下也遵守链接处理规则；只有白名单放行链接时才会尝试发卡片。配置 `baseUrl` 不会自动放行该域名。
 
 ---
 
@@ -155,6 +174,8 @@ Telegram:
 
 顶层支持 `smallbtn`（全局小按钮默认值）与 `token`（按 AppID 索引的账号映射）。完整字段、Webhook 与 Markdown 规则请查阅 [QQBot 与 QQ 频道指南](QQBot.md)。
 
+账号下的 `other.forwardMethod` 默认为 `compat`，也可选 `split`、`merge`、`image`、`url`（网页链接）或 `card`（网页卡片）。后两种需开启 `Config-Server.yaml` 的 `forward.enabled`。仅 QQ 群聊和单聊（C2C）尝试卡片，频道及频道私信走链接流程。卡片尚未在 QQ 正式平台实测。平台明确拒绝卡片时改发同一链接，明确拒绝链接或无法生成网页时退到长图，长图无法生成时退到合并排版。发送结果不确定时不自动重试。网页未内嵌的媒体另发。详见[合并转发](QQBot.md#合并转发)。
+
 ---
 
 ### 7. `ICQQ.yaml`（独立 ICQQ 适配器配置）
@@ -168,8 +189,8 @@ Telegram:
 安装 `Guoba-Plugin` 后，可在锅巴后台的 **Lain-plugin** 页面按分区管理常用配置：
 
 1. **全局与标准输入**：标准输入开关/昵称、定时清理 Cron、渲染缩放、QQBot DAU 开关、链接白名单。
-2. **HTTP 与 WebSocket**：监听地址与端口、临时文件地址/有效期/最大访问次数、结构化访问日志开关与级别、内置 HTTPS 开关与端口、正向 OneBot WS 连接目标。
-3. **[QQBot](QQBot.md#锅巴配置)** 支持全局小按钮开关。按已有 AppID 编辑接入场景、连接方式、Webhook 端口和路径、沙箱、频道订阅、API 域名、重连次数、额外事件、按钮、Markdown、前缀转换、单聊输入时长、QQ 图床和防倒卖提示。
+2. **HTTP 与 WebSocket**：监听地址与端口、临时文件与转发网页公网地址、临时文件有效期/最大访问次数、QQBot 转发网页开关及有效期、结构化访问日志开关与级别、内置 HTTPS 开关与端口、正向 OneBot WS 连接目标。
+3. **[QQBot](QQBot.md#锅巴配置)** 支持全局小按钮开关。按已有 AppID 编辑接入场景、连接方式、Webhook 端口和路径、沙箱、频道订阅、API 域名、重连次数、额外事件、按钮、Markdown、合并转发方式、前缀转换、单聊输入时长、QQ 图床和防倒卖提示。
 4. **KOOK、Discord 与 Telegram**：全局自动连接、卡片/按钮开关，以及按账号子表单（展示序号/名称/UIN，支持逐账号设置「跟随全局 / 开启 / 关闭」）、Discord 正反向代理、Telegram 正反向代理与图片宽高阈值。
 5. **独立 ICQQ**：自动连接、并行登录、全局签名地址、掉线重连策略及按 QQ 号子表单（修改设备、版本与单账号自动连接，不回显密码）。
 
@@ -231,7 +252,7 @@ Telegram:
 
 ### 各平台专用命令
 
-- **QQBot / QQ 频道**（详见 [QQBot.md](QQBot.md#管理命令)）：`#QQBot账号`、`#Lain重连QQBot`、`#Lain强制重连QQBot`、`#QQBotMD`、`#QQBot设置MD`、`#QQBot小按钮`、`#QQBot设置前缀`、`#QQBot设置QQ图床`、`#QQBot设置防倒卖`、`#dau [AppID]`、`#daupro [AppID]`、`#dau汇总`（兼容 `#QQBotDAU`、`#QQBotDAUpro`）。
+- **QQBot / QQ 频道**（详见 [QQBot.md](QQBot.md#管理命令)）：`#QQBot账号`、`#Lain重连QQBot`、`#Lain强制重连QQBot`、`#QQBotMD`、`#QQBot设置MD`、`#QQBot小按钮`、`#QQBot合并转发`、`#QQBot设置前缀`、`#QQBot设置QQ图床`、`#QQBot设置防倒卖`、`#dau [AppID]`、`#daupro [AppID]`、`#dau汇总`（兼容 `#QQBotDAU`、`#QQBotDAUpro`）。
 - **KOOK**（详见 [KOOK.md](KOOK.md#管理命令)，同时兼容 `#KO` 与 `#KOOK`）：`#KO账号`、`#KO重连` / `#KO强制重连`（或 `#Lain重连KO`）、`#KO设置`、`#KO删除 <序号>`、`#KO[序号]上线/下线`、`#KO[序号]开启/关闭/默认(自动连接|卡片发送|按钮发送)`。
 - **Discord**（详见 [Discord.md](Discord.md#管理命令)）：`#DC账号`、`#DC重连` / `#DC强制重连`（或 `#Lain重连DC`）、`#DC设置`、`#DC删除 <序号>`、`#DC[序号]上线/下线`、`#DC代理`、`#DC反代`、`#DC代理状态`、`#DC[序号]开启/关闭/默认(自动连接|按钮发送)`。
 - **Telegram**（详见 [Telegram.md](Telegram.md#管理命令)）：`#TG账号`、`#TG重连` / `#TG强制重连`（或 `#Lain重连TG`）、`#TG设置`、`#TG删除 <序号>`、`#TG[序号]上线/下线`、`#TG代理`、`#TG反代`、`#TG代理状态`、`#TG[序号]开启/关闭/默认(自动连接|按钮发送)`。

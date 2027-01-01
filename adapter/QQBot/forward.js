@@ -182,7 +182,7 @@ function merged (nodes) {
 function append (plan, part) {
   for (const [index, piece] of part.Pieces.entries()) {
     const offset = plan.Pieces.push(piece) - 1
-    for (const key of ['fallbacks', 'templates', 'invalidations']) {
+    for (const key of ['fallbacks', 'templates', 'invalidations', 'rejections']) {
       if (part[key]?.[index]) plan[key][offset] = part[key][index]
     }
     if (part.relaxedPieces?.[index] ?? part.relaxed) plan.relaxedPieces[offset] = true
@@ -192,7 +192,7 @@ function append (plan, part) {
   if (part.messageLog) plan.messageLog += part.messageLog
 }
 
-export async function planQQForward (data, method, build, { render, warn, blocks = forwardBlocks(data) } = {}) {
+export async function planQQForward (data, method, build, { render, record, card, warn, blocks = forwardBlocks(data) } = {}) {
   if (!blocks) return undefined
   method = forwardMethod(method)
   const jobs = []
@@ -207,24 +207,41 @@ export async function planQQForward (data, method, build, { render, warn, blocks
     const messages = nodes.map(node => archived(node.message)).filter(message => message.length)
     if (method === 'compat') {
       jobs.push({ groups: [(envelope.msg ?? messages.flat()).filter(item => item?.type !== 'reply')] })
-    } else if (method === 'image' && messages.length) {
-      try {
-        const title = forwardTitle(envelope)
-        const image = await render(nodes, title ? { title } : {})
-        if (!image?.file?.length) throw new Error('没有生成图片')
-        jobs.push({ groups: [[{ type: 'image', file: image.file }], ...runs(image.extras)] })
-      } catch (err) {
-        const reason = err?.message ? `（${err.message}）` : ''
-        warn?.(`QQ 合并转发长图生成失败${reason}，改用合并排版`)
-        jobs.push({ groups: merged(messages) })
+    } else if (['image', 'url', 'card'].includes(method) && messages.length) {
+      const imageGroups = async (sentSeparately = []) => {
+        try {
+          const title = forwardTitle(envelope)
+          const image = await render(nodes, title ? { title } : {})
+          if (!image?.file?.length) throw new Error('没有生成图片')
+          return [[{ type: 'image', file: image.file }], ...runs((image.extras ?? []).filter(item => !sentSeparately.includes(item)))]
+        } catch (err) {
+          const reason = err?.message ? `（${err.message}）` : ''
+          warn?.(`QQ 合并转发长图生成失败${reason}，改用合并排版`)
+          return merged(messages.map(message => message.filter(item => !sentSeparately.includes(item))).filter(message => message.length))
+        }
       }
+      if (method !== 'image') {
+        try {
+          const page = await record?.(nodes)
+          if (!page?.url) throw new Error('没有生成链接')
+          let segment
+          if (method === 'card' && card) {
+            try { segment = await card(page) } catch { warn?.('QQ 合并转发卡片不可用，改用网页链接') }
+          }
+          jobs.push({ groups: [[{ type: 'text', text: page.url }], ...runs(page.extras ?? [])], page, segment, imageGroups })
+          continue
+        } catch {
+          warn?.('QQ 合并转发网页不可用，改用长图')
+        }
+      }
+      jobs.push({ groups: await imageGroups() })
     } else if (method === 'split' && messages.length <= maxSplitPieces) {
       jobs.push({ groups: messages.flatMap(runs), merge: () => merged(messages) })
     } else {
       jobs.push({ groups: merged(messages) })
     }
   }
-  const empty = () => ({ Pieces: [], fallbacks: [], templates: [], invalidations: [], relaxedPieces: [], messageLog: '' })
+  const empty = () => ({ Pieces: [], fallbacks: [], templates: [], invalidations: [], rejections: [], relaxedPieces: [], messageLog: '' })
   const plan = empty()
   const active = jobs.filter(job => job.groups.some(group => group.length))
   async function buildJob (groups, last) {
@@ -238,6 +255,33 @@ export async function planQQForward (data, method, build, { render, warn, blocks
   }
   for (const [index, job] of active.entries()) {
     const last = index === active.length - 1
+    if (job.page) {
+      const [link, ...extras] = job.groups
+      const lastBody = last && !extras.length
+      plan.forwardWeb = true
+      const image = async () => buildJob(await job.imageGroups(job.page.extras), lastBody)
+      const linkPlan = async () => {
+        try {
+          const opts = { forwardUrl: job.page.url }
+          let part = await build(plain(link.slice()), lastBody, opts)
+          if (part.Pieces.length > 1) {
+            part = await build(Object.assign(plain(link.slice()), { legacy: true }), lastBody, opts)
+          }
+          if (part.Pieces.length === 1) {
+            // Only an unsent, single-request link can be replaced by the whole record.
+            part.rejections = [image]
+            return part
+          }
+        } catch {
+          warn?.('QQ 合并转发链接不可用，改用长图')
+        }
+        return image()
+      }
+      if (job.segment) append(plan, { Pieces: [[job.segment]], rejections: [linkPlan] })
+      else append(plan, await linkPlan())
+      append(plan, await buildJob(extras, last))
+      continue
+    }
     let part = await buildJob(job.groups, last)
     if (job.merge && part.Pieces.length > maxSplitPieces) part = await buildJob(job.merge(), last)
     append(plan, part)

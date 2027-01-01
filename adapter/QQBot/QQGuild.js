@@ -2,6 +2,9 @@ import { invalidate, isMedia, markdownImage } from './media.js'
 import { sceneButtons } from './buttons.js'
 import { makeQQForward, planQQForward } from './forward.js'
 import { renderForward } from './forwardImage.js'
+import { getForwardSettings, redactForwardLinks } from './forwardSettings.js'
+import { createForwardRecord } from './forwardWeb.js'
+import Cfg from '../../lib/config/config.js'
 import { buildMarkdown, deliver, explicitMarkdown, modeFor } from './markdown.js'
 import lodash from 'lodash'
 import MiaoCfg from '../../../../lib/config/config.js'
@@ -125,7 +128,7 @@ export default class adapterQQGuild {
     }
     data.raw_message = parsed.raw_message
     data.toString = () => parsed.ToString
-    lain.info(this.id, `<${friend ? '私信' : '频道'}:${data.group_name}><用户:${userId}> -> ${parsed.log_message}`)
+    lain.info(this.id, `<${friend ? '私信' : '频道'}:${data.group_name}><用户:${userId}> -> ${redactForwardLinks(parsed.log_message)}`)
     return data
   }
 
@@ -382,7 +385,13 @@ export default class adapterQQGuild {
   }
 
   async getQQGuild(data) {
-    const plan = await planQQForward(data, this.config.other?.forwardMethod, items => this.planQQGuild(items, true), {
+    const plan = await planQQForward(data, this.config.other?.forwardMethod, async (items, _last, { forwardUrl } = {}) => {
+      if (forwardUrl && Bot.getUrls?.(forwardUrl, Cfg.WhiteLink).length) {
+        items = Object.assign(await Bot.HandleURL(forwardUrl), { markdownMode: items.markdownMode, legacy: items.legacy })
+      }
+      return this.planQQGuild(items, true)
+    }, {
+      record: nodes => createForwardRecord(nodes, getForwardSettings(Cfg.Server), globalThis.redis),
       render: (nodes, meta) => renderForward(nodes, {
         ...meta,
         defaultAuthor: Bot[this.id]?.nickname || this.id,
@@ -432,7 +441,7 @@ export default class adapterQQGuild {
         case 'text':
         case 'forward':
           if (String(i.text).trim()) {
-            messageLog.push(i.text)
+            messageLog.push(redactForwardLinks(i.text))
             for (let item of (await Bot.HandleURL(i.text.trim()))) {
               item.type === 'image' ? image.push(item) : text.push(item.text || '')
             }

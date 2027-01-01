@@ -271,12 +271,12 @@ export class adapter extends plugin {
 
     if (!value) {
       const current = forwardMethodLabel(tokens[appid].other?.forwardMethod)
-      return this.reply(`AppID ${appid} 当前合并转发：${current}\n切换示例：#QQBot合并转发 image（支持：${forwardChoicesText}，也可直接写 旧版/逐条/合并/长图）`, true, { at: true })
+      return this.reply(`AppID ${appid} 当前合并转发：${current}\n切换示例：#QQBot合并转发 image（支持：${forwardChoicesText}，也可直接写 旧版/逐条/合并/长图/链接/卡片）`, true, { at: true })
     }
 
     const method = parseForwardMethod(value)
     if (!method) {
-      return this.reply(`未知的合并转发方式「${value}」\n可选：${forwardChoicesText}（也支持 旧版/逐条/合并/长图）`, true)
+      return this.reply(`未知的合并转发方式「${value}」\n可选：${forwardChoicesText}（也支持 旧版/逐条/合并/长图/链接/卡片）`, true)
     }
 
     const nextOther = { ...tokens[appid].other, forwardMethod: method }

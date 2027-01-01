@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import Cfg from '../../../../lib/config/config.js'
 import { listenWebhook } from './webhook.js'
-import { qqOtherSettings } from './forwardSettings.js'
+import { qqOtherSettings, redactForwardLinks } from './forwardSettings.js'
 
 const QUOTE_KEY = 'ref_msg_idx'
 
@@ -372,7 +372,7 @@ export default class QQSDK {
     const listeners = new Set(process.rawListeners('uncaughtException'))
     this.sdk = new LainQQBot(this.config)
     this.sdkListeners = process.rawListeners('uncaughtException').filter(handler => !listeners.has(handler))
-    const log = (level, ...items) => lain[level](this.id, ...items.map(item => item instanceof Error ? item.message : item))
+    const log = (level, ...items) => lain[level](this.id, ...items.map(item => redactForwardLinks(item instanceof Error ? item.message : item)))
     this.sdk.logger = {
       info: (...items) => log('info', ...items),
       trace: (...items) => log('trace', ...items),

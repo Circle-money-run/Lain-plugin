@@ -2,6 +2,9 @@ host: 127.0.0.1      # HTTP 和 WebSocket 监听地址，默认仅限本机
 port: 2955           # HTTP 与 WebSocket 共用端口，OneBotv11、QQBot 临时文件使用
 baseIP: 0.0.0.0      # 临时文件服务主机 IP 或域名（与 baseUrl 二选一）
 baseUrl:             # 临时文件公网访问根地址（优先于 baseIP），例如 https://bot.example.com
+forward:             # QQBot 合并转发网页，需设置 HTTPS baseUrl
+  enabled: false     # 持有链接者均可查看，默认关闭
+  ttlHours: 24       # 有效期（小时，1 至 168）
 InvalidTime: 30      # 临时文件有效期（秒），到期同步清理内存索引与磁盘文件
 FileMaxTimes: 0      # 临时文件最大下载次数，0 表示不限制（仅按有效期自动过期）
 
