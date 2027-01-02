@@ -35,4 +35,5 @@ Stdin:
 ## 媒体输出与自定义头像
 
 - **媒体保存路径**：终端无法直接渲染富媒体，适配器收到机器人发出的**图片、语音、视频或文件**时，会自动写入 Miao-Yunzai 根目录下的 **`./resources/stdin/imgs/`**，并在控制台日志中输出保存后的完整路径与文件大小。
+- **临时链接**：图片、语音、视频保存后还会调用内置 `Bot.FileToUrl` 生成临时访问链接，在日志中以 `路径:`、`网址:` 两行输出；链接的有效期与最大访问次数由 `Config-Server.yaml` 的 `InvalidTime` / `FileMaxTimes` 控制（生成失败不影响本地保存）。
 - **自定义状态头像**：在 **`plugins/Lain-plugin/resources/stdin/`** 目录下放置名为 **`avatar.jpg`** 的图片即可替换默认头像（默认使用同目录下的 `default_avatar.jpg`）。

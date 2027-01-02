@@ -77,11 +77,12 @@ async function makeBuffer(file) {
   return file
 }
 
-function saveBuffer (buffer, filename, label) {
+function saveBuffer (buffer, filename, label, log = true) {
   const filePath = path.join(mediaDir, filename)
   fs.writeFileSync(filePath, buffer)
   const size = (buffer.length / 1024).toFixed(1)
-  common.info(uin, `${label}已保存（${size} KB） ${logger.cyan(filePath)}`)
+  if (log) common.info(uin, `${label}已保存（${size} KB） ${logger.cyan(filePath)}`)
+  return { filePath, size }
 }
 
 function msg (msg) {
@@ -195,7 +196,18 @@ async function sendMsg(msg) {
           break
         }
         const type = await fileTypeFromBuffer(buffer)
-        saveBuffer(buffer, `${Date.now()}.${type?.ext || 'bin'}`, label)
+        const { filePath, size } = saveBuffer(buffer, `${Date.now()}.${type?.ext || 'bin'}`, label, false)
+        let url
+        try {
+          if (typeof Bot.FileToUrl === 'function') url = (await Bot.FileToUrl(buffer, i.type))?.url
+        } catch (err) {
+          common.error(uin, `${label}临时链接生成失败：${err?.message || err}`)
+        }
+        if (url) {
+          common.info(uin, `${label}已保存（${size} KB）\n路径: ${logger.cyan(filePath)}\n网址: ${logger.green(url)}`)
+        } else {
+          common.info(uin, `${label}已保存（${size} KB） ${logger.cyan(filePath)}`)
+        }
         break
       }
       case 'reply':
