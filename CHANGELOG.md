@@ -15,6 +15,16 @@
 * **onebot:** 最后一个账号断线后恢复喵崽原有属性和方法 ([b1d6d10](https://github.com/Circle-money-run/Lain-plugin/commit/b1d6d10c7305b43a953993f5477efb1b03625c81))
 * **qqbot:** 隐藏锅巴账号列表的版本号字段 ([a692624](https://github.com/Circle-money-run/Lain-plugin/commit/a692624bafea30e1281b57b345b8500589fbf489))
 
+## [1.11.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.10.0...v1.11.0) (2027-01-02)
+
+
+### Features
+
+* **qqbot:** 支持合并转发网页链接和图文卡片 ([eacadad](https://github.com/Circle-money-run/Lain-plugin/commit/eacadad6f06448ea4bdde2d92db6951db22b4183))
+* **qqbot:** 新增合并转发切换指令与内置按钮 ([34f98f4](https://github.com/Circle-money-run/Lain-plugin/commit/34f98f4e0f6acf4ec8ddcaa71e64fe5c7b34d7e3))
+* **qqbot:** 统一合并转发网页与长图样式及主帮助字体 ([94a66a3](https://github.com/Circle-money-run/Lain-plugin/commit/94a66a3d6156a6c1da9387103d345d6572941b67))
+* **stdin:** 标准输入媒体保存后输出临时链接 ([c6022f9](https://github.com/Circle-money-run/Lain-plugin/commit/c6022f97c0dcb5150152d2fb65d200c7dccc230f))
+
 ## [1.10.0](https://github.com/Circle-money-run/Lain-plugin/compare/v1.9.0...v1.10.0) (2026-12-31)
 
 
